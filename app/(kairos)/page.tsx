@@ -436,6 +436,19 @@ export default function TraderPage() {
                 <p className="mt-1 text-[13px] text-[var(--dim)]">
                   {image.candles.length} נרות · {image.calibrated ? 'מחירים מכוילים' : 'בלי מחירים אמיתיים'}
                 </p>
+                <div className="mt-3 rounded-2xl px-4 py-3" style={{ border: '1px solid var(--amber)' }}>
+                  <p className="text-[13px] font-semibold text-[var(--amber)]">צילום מסך הוא תמונה קפואה: הוא לא זז ואין בו מחיר חי.</p>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--dim)]">כדי לראות את הגרף בלייב עם מחירים, ״לקנות / לא לקנות״ ויומן איתותים — הקלד כאן את שם המניה:</p>
+                  <div className="mt-2">
+                    <SymbolSearch
+                      value=""
+                      onPick={(inst) => {
+                        setImage(null)
+                        setInstrument(inst)
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="min-w-0">
