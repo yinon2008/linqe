@@ -15,8 +15,15 @@ import ScreenshotImport from './ScreenshotImport'
 import type { ImportResult } from './ScreenshotImport'
 import { Glossary, Radar, Welcome } from './Overlays'
 import { Budget } from './Budget'
+import { DecisionCard, Journal } from './Live'
+import type { JournalEntry } from './Live'
+import { backtest, follow, summarize } from '@/lib/trader/backtest'
+import { decide } from '@/lib/trader/decision'
+import { isRth } from '@/lib/trader/time'
 
-type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; fetchedAt: number }
+type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; forming: Candle | null; fetchedAt: number }
+
+const JOURNAL = 'trader.journal'
 
 const sameSeries = (a: Candle[] | null, b: Candle[] | null) => a === b || (!!a && !!b && a.length === b.length && a[a.length - 1]?.t === b[b.length - 1]?.t && a[a.length - 1]?.c === b[b.length - 1]?.c)
 
@@ -115,6 +122,7 @@ export default function TraderPage() {
   const [glossary, setGlossary] = useState<{ focus: string | null } | null>(null)
   const [radar, setRadar] = useState(false)
   const [budget, setBudget] = useState(false)
+  const [journal, setJournal] = useState<JournalEntry[]>([])
   const [welcome, setWelcome] = useState(false)
   const reqId = useRef(0)
   const [loaded, setLoaded] = useState(false)
@@ -133,6 +141,8 @@ export default function TraderPage() {
         if (typeof s.strategyId === 'string') setStrategyId(s.strategyId === 'all' ? 'auto' : s.strategyId)
         if (typeof s.simple === 'boolean') setSimple(s.simple)
       }
+      const j = JSON.parse(localStorage.getItem(JOURNAL) ?? '[]') as JournalEntry[]
+      if (Array.isArray(j)) setJournal(j.filter((e) => e && typeof e.id === 'string' && typeof e.t === 'number').slice(0, 60))
     } catch {
       /* ignore corrupt settings */
     }
@@ -256,6 +266,67 @@ export default function TraderPage() {
     if (sign * (live.price - st.targets[0]) >= 0) return 'המחיר החי כבר הגיע ליעד הראשון — מאוחר מדי להיכנס לסטאפ הזה.'
     return ''
   }, [live, shown])
+  // the forming candle is drawn on the chart but never analysed
+  const chartCandles = useMemo(() => {
+    if (!ctx) return []
+    const f = !image && data?.forming
+    return f && last && f.t > last.t ? [...ctx.candles, f] : ctx.candles
+  }, [ctx, image, data?.forming, last])
+
+  // past results of the strategy on screen, for the buy / do not buy answer
+  const history = useMemo(() => {
+    if (!ctx || image || !shown || shown.status !== 'setup' || shown.setup?.dir !== 'long') return null
+    const stock = ctx.kind === 'stock' || ctx.kind === 'etf'
+    return summarize(backtest(shown.strategyId, ctx, { maxBars: 24, dir: 'long', allow: stock && ctx.tf !== '1d' ? (x) => isRth(x.t) : undefined }))
+  }, [ctx, image, shown])
+  const marketOpen = !!data && !image && !!data.live && data.fetchedAt / 1000 - data.live.t < 180
+  const decision = useMemo(
+    () => (ctx ? decide({ shown, kind: ctx.kind, live: live ? live.price : null, stats: history, marketOpen, shortCount: verdict?.shortCount ?? 0 }) : null),
+    [ctx, shown, live, history, marketOpen, verdict],
+  )
+
+  // live journal: record each new setup, then follow it against the real candles
+  useEffect(() => {
+    if (!loaded || image || !data || !last) return
+    const symbol = data.instrument.symbol
+    setJournal((prev) => {
+      let next = prev
+      let changed = false
+      const updated = prev.map((e) => {
+        if (e.symbol !== symbol || e.tf !== data.tf || (e.state !== 'waiting' && e.state !== 'open')) return e
+        const f = follow(e, chartCandles)
+        if (f.state === e.state) return e
+        changed = true
+        return { ...e, state: f.state, ret: f.ret }
+      })
+      if (changed) next = updated
+      const st = shown?.status === 'setup' ? shown.setup : null
+      if (st && shown && marketOpen && data.instrument.kind !== 'index') {
+        const id = `${symbol}|${data.tf}|${shown.strategyId}|${last.t}`
+        const busy = next.some((e) => e.id === id || (e.symbol === symbol && e.tf === data.tf && e.strategyId === shown.strategyId && (e.state === 'waiting' || e.state === 'open')))
+        if (!busy) {
+          next = [{ id, symbol, tf: data.tf, strategyId: shown.strategyId, dir: st.dir, entry: st.entry, stop: st.stop, target: st.targets[0], t: last.t, state: 'waiting' as const, ret: null }, ...next].slice(0, 60)
+          changed = true
+        }
+      }
+      if (!changed) return prev
+      try {
+        localStorage.setItem(JOURNAL, JSON.stringify(next))
+      } catch {
+        /* storage unavailable */
+      }
+      return next
+    })
+  }, [loaded, image, data, last, chartCandles, shown, marketOpen])
+  const clearJournal = useCallback(() => {
+    setJournal([])
+    try {
+      localStorage.removeItem(JOURNAL)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [])
+
   const liveClock = live ? new Date(live.t * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''
   const openTerm = useCallback((term: string) => setGlossary({ focus: term }), [])
 
@@ -377,7 +448,7 @@ export default function TraderPage() {
           <div className="relative mt-2 h-[44vh] min-h-[260px] lg:h-auto lg:min-h-0 lg:flex-1">
             {ctx ? (
               <Chart
-                candles={ctx.candles}
+                candles={chartCandles}
                 annotations={shown?.annotations ?? []}
                 setup={shown?.setup ?? null}
                 hasTime={ctx.hasTime}
@@ -453,6 +524,8 @@ export default function TraderPage() {
 
         <div className="shrink-0 lg:order-1 lg:h-full lg:w-[400px]">
           <Panel
+            top={decision && <DecisionCard d={decision} />}
+            bottom={!image && <Journal entries={journal} onClear={clearJournal} />}
             ctx={ctx}
             strategyId={strategyId}
             onStrategy={setStrategyId}

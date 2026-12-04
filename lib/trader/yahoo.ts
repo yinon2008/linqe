@@ -106,3 +106,33 @@ export function parseYahooLive(json: unknown): Live | null {
   if (typeof price !== 'number' || typeof t !== 'number' || !(price > 0) || !Number.isFinite(price) || !(t > 0)) return null
   return { price, t }
 }
+
+const spanOf = (tf: Timeframe) => (tf === '1d' ? 23400 : tf === '1h' ? 3600 : tf === '15m' ? 900 : tf === '5m' ? 300 : 60)
+
+/**
+ * The candle that is still forming, built from the rows `closedOnly` dropped and the latest trade.
+ * It is for display and for following open trades only: strategies never see it.
+ */
+export function formingCandle(all: Candle[], closedCount: number, tf: Timeframe, nowSec: number, live: Live | null): Candle | null {
+  const rest = all.slice(closedCount)
+  if (rest.length === 0) return null
+  const first = rest[0]
+  // rows left over after the close are not a forming bar
+  if (first.t > nowSec || first.t + spanOf(tf) <= nowSec) return null
+  let h = first.h
+  let l = first.l
+  let c = first.c
+  let v = first.v ?? 0
+  for (let i = 1; i < rest.length; i++) {
+    h = Math.max(h, rest[i].h)
+    l = Math.min(l, rest[i].l)
+    c = rest[i].c
+    v += rest[i].v ?? 0
+  }
+  if (live && live.t >= first.t && live.t <= nowSec + 5) {
+    c = live.price
+    h = Math.max(h, c)
+    l = Math.min(l, c)
+  }
+  return { t: first.t, o: first.o, h, l, c, v }
+}

@@ -13,6 +13,9 @@ import { PLAIN, splitTerms } from './copy'
 export type Settings = { account: number; riskPct: number }
 
 type Props = {
+  /** Rendered above the verdict and below the strategy list. */
+  top?: ReactNode
+  bottom?: ReactNode
   ctx: Ctx | null
   /** 'auto' lets the system show the strongest result; otherwise a strategy id. */
   strategyId: string
@@ -514,7 +517,7 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
   )
 }
 
-export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
+export default function Panel({ top, bottom, ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
   const strategy = shown ? STRATEGIES.find((s) => s.id === shown.strategyId) : undefined
   const box = useRef<HTMLElement>(null)
   // a new symbol or strategy starts from the top, where the verdict is
@@ -531,6 +534,7 @@ export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse
         </div>
       ) : (
         <>
+          {top}
           <Hero key={`${strategyId}-${shown?.strategyId}-${shown?.status}`} copy={heroFor(strategyId, verdict, shown)} shown={shown} showPrices={showPrices} onTerm={onTerm} />
 
           {strategy && shown && (
@@ -566,6 +570,7 @@ export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse
             </Block>
           )}
 
+          {bottom}
           <StrategyList ctx={ctx} all={all} strategyId={strategyId} onStrategy={onStrategy} simple={simple} />
         </>
       )}

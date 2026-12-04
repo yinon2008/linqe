@@ -140,3 +140,30 @@ export function summarize(trades: Trade[]): Stats {
     medBars: bars[bars.length >> 1],
   }
 }
+
+export type Signal = { dir: Dir; entry: number; stop: number; target: number; t: number }
+export type Followed = { state: 'waiting' | 'open' | 'target' | 'stop' | 'missed'; exit: number | null; ret: number | null; closedT: number | null }
+
+/**
+ * Follow one recorded signal through the candles that came after it, with the same rules the
+ * replay uses: wait up to `fillBars` candles for the entry, then stop first, then target.
+ */
+export function follow(sig: Signal, candles: Candle[], fillBars = 3): Followed {
+  const none = { exit: null, ret: null, closedT: null }
+  let from = candles.findIndex((x) => x.t > sig.t)
+  if (from < 0) return { state: 'waiting', ...none }
+  let fill = -1
+  for (let j = from; j < Math.min(candles.length, from + fillBars); j++) {
+    if (candles[j].l <= sig.entry && candles[j].h >= sig.entry) {
+      fill = j
+      break
+    }
+    const gone = sig.dir === 'long' ? candles[j].l <= sig.stop || candles[j].h >= sig.target : candles[j].h >= sig.stop || candles[j].l <= sig.target
+    if (gone) return { state: 'missed', ...none }
+  }
+  if (fill < 0) return candles.length - from >= fillBars ? { state: 'missed', ...none } : { state: 'waiting', ...none }
+  const r = resolve(candles, fill, sig.dir, sig.entry, sig.stop, sig.target, candles.length)
+  if (r.outcome === 'time') return { state: 'open', ...none }
+  const sign = sig.dir === 'long' ? 1 : -1
+  return { state: r.outcome, exit: r.exit, ret: (sign * (r.exit - sig.entry)) / Math.abs(sig.entry), closedT: candles[r.last].t }
+}
