@@ -72,3 +72,52 @@ export function viewPosition(p: Position, price: number, systemDir: Dir | null):
   if (p.target != null) parts.push(`עד היעד: ${usd(Math.abs(p.target - price))} במחיר (${usd(atTarget ?? 0)} רווח אם יגיע).`)
   return { ...base, state: 'hold', title: 'העסקה בתוך התוכנית', text: parts.join(' ') }
 }
+
+export type ClosedLike = { pnl: number; t: number }
+
+export type TradeStats = {
+  n: number
+  wins: number
+  losses: number
+  winRate: number
+  /** Average dollars on a winning / losing trade (avgLoss is negative). */
+  avgWin: number
+  avgLoss: number
+  /** Average dollars per trade over everything. */
+  expectancy: number
+  /** Gross profit divided by gross loss; null when there were no losses. */
+  profitFactor: number | null
+  total: number
+}
+
+/** Plain bookkeeping over the trades the user closed. */
+export function tradeStats(closed: ClosedLike[]): TradeStats | null {
+  const n = closed.length
+  if (n === 0) return null
+  const wins = closed.filter((c) => c.pnl > 0)
+  const losses = closed.filter((c) => c.pnl < 0)
+  const gain = wins.reduce((s, c) => s + c.pnl, 0)
+  const loss = losses.reduce((s, c) => s + c.pnl, 0)
+  return {
+    n,
+    wins: wins.length,
+    losses: losses.length,
+    winRate: wins.length / n,
+    avgWin: wins.length ? gain / wins.length : 0,
+    avgLoss: losses.length ? loss / losses.length : 0,
+    expectancy: (gain + loss) / n,
+    profitFactor: loss < 0 ? gain / -loss : null,
+    total: gain + loss,
+  }
+}
+
+/** Realised profit and loss on the given New York calendar date (YYYY-MM-DD); `dateOf` maps unix seconds to that date. */
+export function dayPnl(closed: ClosedLike[], date: string, dateOf: (t: number) => string): number {
+  return closed.reduce((s, c) => (dateOf(c.t) === date ? s + c.pnl : s), 0)
+}
+
+/** Daily stop: three times the risk of one trade. Reaching it means the day's plan has failed three times over. */
+export function dailyLossLimit(account: number, riskPct: number): number {
+  const one = (account * riskPct) / 100
+  return one > 0 && Number.isFinite(one) ? one * 3 : 0
+}

@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import type { Dir, Setup } from '@/lib/trader/types'
-import { validPosition, viewPosition } from '@/lib/trader/position'
+import { dailyLossLimit, dayPnl, tradeStats, validPosition, viewPosition } from '@/lib/trader/position'
+import { nyParts } from '@/lib/trader/time'
 import type { Position } from '@/lib/trader/position'
 
 export type ClosedTrade = { symbol: string; dir: Dir; entry: number; exit: number; amount: number; pnl: number; t: number }
@@ -31,6 +32,8 @@ export function MyTrade({
   setup,
   systemDir,
   closed,
+  account,
+  riskPct,
   onSave,
   onClose,
 }: {
@@ -42,6 +45,9 @@ export function MyTrade({
   setup: Setup | null
   systemDir: Dir | null
   closed: ClosedTrade[]
+  /** Account size and risk per trade (percent) from the settings, for sizing and the daily loss limit. */
+  account: number
+  riskPct: number
   onSave: (p: Position) => void
   onClose: (exit: number) => void
 }) {
@@ -78,6 +84,36 @@ export function MyTrade({
   }
 
   const total = closed.reduce((s, c) => s + c.pnl, 0)
+  const stats = tradeStats(closed)
+  const dateOf = (t: number) => nyParts(t).date
+  const today = dayPnl(closed, dateOf(Math.floor(Date.now() / 1000)), dateOf)
+  const limit = dailyLossLimit(account, riskPct)
+  const stopped = limit > 0 && today <= -limit
+  const guard = stopped && (
+    <div className="mt-3 rounded-xl px-3 py-2.5" style={{ border: '1px solid var(--down)' }}>
+      <div className="text-[13px] font-semibold text-[var(--down)]">הגעת לגבול ההפסד היומי — עוצרים להיום</div>
+      <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--dim)]">
+        הפסדת היום{' '}
+        <span className="mono" dir="ltr">
+          {'$' + Math.abs(today).toFixed(2)}
+        </span>
+        , יותר משלוש פעמים הסיכון שקבעת לעסקה (
+        <span className="mono" dir="ltr">
+          {'$' + limit.toFixed(2)}
+        </span>
+        ). עסקה נוספת עכשיו היא בדרך כלל ניסיון להחזיר הפסד, וכך יום רע הופך ליום הרסני.
+      </p>
+    </div>
+  )
+
+  // sizing from the user's own risk setting: how much money fits this entry and stop
+  const eNum = Number(entry)
+  const sNum = Number(stop)
+  const aNum = Number(amount)
+  const riskBudget = (account * riskPct) / 100
+  const dist = eNum > 0 && stop.trim() !== '' && sNum > 0 ? Math.abs(eNum - sNum) : 0
+  const fit = dist > 0 && riskBudget > 0 ? Math.min(account, (riskBudget / dist) * eNum) : 0
+  const lossAtStop = dist > 0 && aNum > 0 ? (aNum / eNum) * dist : 0
   const history = closed.length > 0 && (
     <div className="mt-3 border-t border-[var(--line)] pt-2.5">
       <div className="flex items-baseline justify-between text-[12px]">
@@ -86,6 +122,36 @@ export function MyTrade({
           {usd(total)}
         </span>
       </div>
+      {stats && stats.n >= 3 && (
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <div className="card-2 px-1 py-1.5">
+            <div className="mono text-[13px] font-semibold" dir="ltr">
+              {Math.round(stats.winRate * 100)}%
+            </div>
+            <div className="text-[10.5px] text-[var(--mute)]">עסקאות ברווח</div>
+          </div>
+          <div className="card-2 px-1 py-1.5">
+            <div className="mono text-[13px] font-semibold" dir="ltr">
+              {'$' + stats.avgWin.toFixed(0)} / {'$' + Math.abs(stats.avgLoss).toFixed(0)}
+            </div>
+            <div className="text-[10.5px] text-[var(--mute)]">רווח / הפסד ממוצע</div>
+          </div>
+          <div className="card-2 px-1 py-1.5">
+            <div className="mono text-[13px] font-semibold" dir="ltr" style={{ color: stats.expectancy >= 0 ? 'var(--up)' : 'var(--down)' }}>
+              {usd(stats.expectancy)}
+            </div>
+            <div className="text-[10.5px] text-[var(--mute)]">ממוצע לעסקה</div>
+          </div>
+        </div>
+      )}
+      {today !== 0 && (
+        <div className="mt-2 flex items-baseline justify-between text-[12px]">
+          <span className="text-[var(--mute)]">היום{limit > 0 ? ' (גבול הפסד יומי $' + limit.toFixed(0) + ')' : ''}</span>
+          <span className="mono font-semibold" dir="ltr" style={{ color: today >= 0 ? 'var(--up)' : 'var(--down)' }}>
+            {usd(today)}
+          </span>
+        </div>
+      )}
       <ul className="mt-1.5 space-y-1">
         {closed.slice(0, 5).map((c, i) => (
           <li key={i} className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--dim)]">
@@ -122,6 +188,44 @@ export function MyTrade({
           <Field label="יעד (לקיחת רווח)" value={target} onChange={setTarget} placeholder="לא חובה" />
         </div>
         {setup && setup.dir === dir && <p className="mt-2 text-[11.5px] text-[var(--mute)]">הסטופ והיעד מולאו לפי הסטאפ שעל המסך. אפשר לשנות.</p>}
+        {fit > 0 && (
+          <div className="card-2 mt-2.5 flex items-center justify-between gap-3 px-3 py-2">
+            <p className="text-[12px] leading-snug text-[var(--dim)]">
+              לפי סיכון של {riskPct}% מחשבון של{' '}
+              <span className="mono" dir="ltr">
+                {'$' + account.toLocaleString('en-US')}
+              </span>
+              , הסכום שמתאים לסטופ הזה הוא{' '}
+              <span className="mono font-semibold text-[var(--text)]" dir="ltr">
+                {'$' + fit.toFixed(2)}
+              </span>
+              .
+            </p>
+            <button onClick={() => setAmount(fit.toFixed(2))} className="btn shrink-0 px-3 py-1.5 text-[12px]">
+              מלא
+            </button>
+          </div>
+        )}
+        {lossAtStop > 0 && (
+          <p className="mt-2 text-[12px]" style={{ color: riskBudget > 0 && lossAtStop > riskBudget * 1.05 ? 'var(--down)' : 'var(--dim)' }}>
+            אם הסטופ ייפגע תפסיד{' '}
+            <span className="mono" dir="ltr">
+              {'$' + lossAtStop.toFixed(2)}
+            </span>
+            {account > 0 && (
+              <>
+                {' '}
+                (
+                <span className="mono" dir="ltr">
+                  {((lossAtStop / account) * 100).toFixed(1)}%
+                </span>{' '}
+                מהחשבון)
+              </>
+            )}
+            {riskBudget > 0 && lossAtStop > riskBudget * 1.05 && ' — יותר מהסיכון שקבעת לעסקה.'}
+          </p>
+        )}
+        {stop.trim() === '' && <p className="mt-2 text-[12px] text-[var(--amber)]">בלי סטופ אי אפשר לחשב כמה אתה מסכן.</p>}
         {error && <p className="mt-2 text-[12.5px] text-[var(--down)]">{error}</p>}
         <div className="mt-3 flex gap-2">
           <button onClick={save} className="btn btn-primary flex-1 px-4 py-2.5 text-[13.5px]">
@@ -148,6 +252,7 @@ export function MyTrade({
           </button>
         </div>
         {price == null && <p className="mt-2 text-[11.5px] text-[var(--amber)]">מעקב אחרי עסקה דורש גרף חי — הקלד שם של מניה במקום צילום מסך.</p>}
+        {guard}
         {history}
       </section>
     )

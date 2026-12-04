@@ -18,6 +18,14 @@ import { Budget } from './Budget'
 import { Learn } from './Learn'
 import { MyTrade } from './MyTrade'
 import { ChartLook, DEFAULT_COLORS, validColors } from './ChartLook'
+import { Indicators } from './Indicators'
+import { ContextCard } from './ContextCard'
+import { NewsCard } from './NewsCard'
+import { Scoreboard } from './Scoreboard'
+import { AlertsButton, Toasts, useAlerts } from './Alerts'
+import { DEFAULT_OVERLAYS, overlayAnnotations, validOverlays } from '@/lib/trader/overlays'
+import type { OverlayFlags } from '@/lib/trader/overlays'
+import { viewPosition } from '@/lib/trader/position'
 import type { ChartColors } from './ChartLook'
 import type { ClosedTrade } from './MyTrade'
 import type { Position } from '@/lib/trader/position'
@@ -32,6 +40,8 @@ type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Can
 
 const JOURNAL = 'trader.journal'
 const CHART = 'trader.chart'
+const OVERLAYS = 'trader.overlays'
+const ALERTS = 'trader.alerts'
 const POSITIONS = 'trader.positions'
 const CLOSED = 'trader.closed'
 
@@ -138,6 +148,21 @@ export default function TraderPage() {
   const formingKey = useRef('')
   const [chartColors, setChartColors] = useState<ChartColors>(DEFAULT_COLORS)
   const [bigChart, setBigChart] = useState(false)
+  const [overlays, setOverlays] = useState<OverlayFlags>(DEFAULT_OVERLAYS)
+  const [score, setScore] = useState(false)
+  const [alertsOn, setAlertsOn] = useState(false)
+  const [priceAlerts, setPriceAlerts] = useState<Record<string, number[]>>({})
+  const saveLocal = (key: string, value: unknown) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  const pickOverlays = (f: OverlayFlags) => {
+    setOverlays(f)
+    saveLocal(OVERLAYS, f)
+  }
   const pickColors = (c: ChartColors) => {
     setChartColors(c)
     try {
@@ -150,6 +175,19 @@ export default function TraderPage() {
     try {
       const c = JSON.parse(localStorage.getItem(CHART) ?? 'null') as unknown
       if (validColors(c)) setChartColors(c)
+      const o = JSON.parse(localStorage.getItem(OVERLAYS) ?? 'null') as unknown
+      if (validOverlays(o)) setOverlays(o)
+      const a = JSON.parse(localStorage.getItem(ALERTS) ?? 'null') as { on?: unknown; levels?: unknown } | null
+      if (a && typeof a === 'object') {
+        setAlertsOn(a.on === true)
+        if (a.levels && typeof a.levels === 'object' && !Array.isArray(a.levels)) {
+          const clean: Record<string, number[]> = {}
+          for (const [k, v] of Object.entries(a.levels as Record<string, unknown>)) {
+            if (Array.isArray(v)) clean[k] = v.filter((x): x is number => typeof x === 'number' && x > 0 && Number.isFinite(x)).slice(0, 8)
+          }
+          setPriceAlerts(clean)
+        }
+      }
     } catch {
       /* keep the defaults */
     }
@@ -460,17 +498,60 @@ export default function TraderPage() {
     })
   }
   const systemDir = verdict && (verdict.kind === 'long' || verdict.kind === 'short') ? verdict.kind : null
+  const levelsNow = useMemo(() => (image ? [] : (priceAlerts[symbolNow] ?? [])), [image, priceAlerts, symbolNow])
+  const overlayLines = useMemo(() => (ctx ? overlayAnnotations(chartCandles, ctx.tf, ctx.hasTime, ctx.hasVolume, overlays) : []), [ctx, chartCandles, overlays])
   const chartAnnotations = useMemo(() => {
-    const base = shown?.annotations ?? []
+    const base: NonNullable<typeof shown>['annotations'] = [...overlayLines, ...(shown?.annotations ?? [])]
+    if (alertsOn) for (const lv of levelsNow) base.push({ type: 'hline', i1: 0, price: lv, color: '#f2c46d', label: 'התראה', dashed: true })
     if (!myPos) return base
     const mine: typeof base = [{ type: 'hline', i1: 0, price: myPos.entry, color: '#9ec1ff', label: 'הכניסה שלי' }]
     if (myPos.stop != null) mine.push({ type: 'hline', i1: 0, price: myPos.stop, color: '#ff8f85', label: 'הסטופ שלי', dashed: true })
     if (myPos.target != null) mine.push({ type: 'hline', i1: 0, price: myPos.target, color: '#c5ee4f', label: 'היעד שלי', dashed: true })
     return [...base, ...mine]
-  }, [shown, myPos])
+  }, [shown, myPos, overlayLines, alertsOn, levelsNow])
+
+  // alerts for the symbol on screen
+  const saveAlerts = (on: boolean, levels: Record<string, number[]>) => saveLocal(ALERTS, { on, levels })
+  const toggleAlerts = (on: boolean) => {
+    setAlertsOn(on)
+    saveAlerts(on, priceAlerts)
+  }
+  const setLevels = (list: number[]) =>
+    setPriceAlerts((prev) => {
+      const next = { ...prev, [symbolNow]: list }
+      if (list.length === 0) delete next[symbolNow]
+      saveAlerts(alertsOn, next)
+      return next
+    })
+  const onLevelHit = useCallback(
+    (lv: number) =>
+      setPriceAlerts((prev) => {
+        const next = { ...prev, [symbolNow]: (prev[symbolNow] ?? []).filter((x) => x !== lv) }
+        if (next[symbolNow].length === 0) delete next[symbolNow]
+        try {
+          localStorage.setItem(ALERTS, JSON.stringify({ on: true, levels: next }))
+        } catch {
+          /* storage unavailable */
+        }
+        return next
+      }),
+    [symbolNow],
+  )
+  const posState = myPos && price != null ? viewPosition(myPos, price, systemDir).state : null
+  const { toasts, dismiss } = useAlerts({ on: alertsOn && !image, symbol: symbolNow, price: live ? live.price : null, buy: !!decision?.buy, journal, posState, levels: levelsNow, onLevelHit })
+
+  // the browser tab shows the live price, so it can be followed from another window
+  useEffect(() => {
+    if (image || price == null) {
+      document.title = 'KAIROS — מנתח גרפים למסחר יומי'
+      return
+    }
+    document.title = `${symbolNow} ${price.toFixed(2)}${change != null ? (change >= 0 ? ' ▲' : ' ▼') : ''} · KAIROS`
+  }, [image, price, change, symbolNow])
 
   const chartTools = (
     <>
+      <Indicators flags={overlays} onChange={pickOverlays} />
       <ChartLook colors={chartColors} onChange={pickColors} />
       <button
         onClick={() => setBigChart((b) => !b)}
@@ -510,6 +591,12 @@ export default function TraderPage() {
               תכנון לפי תקציב
             </button>
           )}
+          {!image && ctx && (
+            <button onClick={() => setScore(true)} className="btn px-4 py-2 text-[13px] font-medium" title="בדיקת עבר של כל השיטות על המניה שעל המסך">
+              אילו שיטות עובדות
+            </button>
+          )}
+          {!image && <AlertsButton on={alertsOn} onToggle={toggleAlerts} symbol={symbolNow} price={price ?? null} levels={levelsNow} onLevels={setLevels} />}
           {!image && (
             <button onClick={() => setRadar(true)} className="btn px-4 py-2 text-[13px] font-medium" title="סריקת נכסים פופולריים בכל השיטות">
               רדאר שוק
@@ -604,7 +691,7 @@ export default function TraderPage() {
               </div>
             )}
             {!image && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="seg seg-quiet" role="group" aria-label="טווח זמן">
                   {TIMEFRAMES.map((t) => (
                     <button key={t} onClick={() => setTf(t)} aria-pressed={t === tf}>
@@ -627,6 +714,7 @@ export default function TraderPage() {
               <Chart
                 candles={chartCandles}
                 colors={chartColors}
+                volume={overlays.volume && ctx.hasVolume}
                 closeAt={image ? null : closeAt}
                 annotations={chartAnnotations}
                 setup={shown?.setup ?? null}
@@ -706,6 +794,7 @@ export default function TraderPage() {
             top={
               <>
                 {decision && <DecisionCard d={decision} />}
+                {!image && <ContextCard symbol={symbolNow} />}
                 <MyTrade
                   key={symbolNow}
                   symbol={symbolNow}
@@ -714,12 +803,21 @@ export default function TraderPage() {
                   setup={shown?.status === 'setup' ? shown.setup : null}
                   systemDir={systemDir}
                   closed={closedTrades}
+                  account={settings.account}
+                  riskPct={settings.riskPct}
                   onSave={savePosition}
                   onClose={closePosition}
                 />
               </>
             }
-            bottom={!image && <Journal entries={journal} onClear={clearJournal} />}
+            bottom={
+              !image && (
+                <>
+                  <Journal entries={journal} onClear={clearJournal} />
+                  <NewsCard symbol={symbolNow} />
+                </>
+              )
+            }
             ctx={ctx}
             strategyId={strategyId}
             onStrategy={setStrategyId}
@@ -765,6 +863,8 @@ export default function TraderPage() {
           onClose={() => setBudget(false)}
         />
       )}
+      {score && ctx && !image && <Scoreboard ctx={ctx} symbol={symbolNow} tfLabel={TF_LABEL[ctx.tf]} onPick={setStrategyId} onClose={() => setScore(false)} />}
+      <Toasts toasts={toasts} onDismiss={dismiss} />
       {radar && <Radar tf={tf} tfLabel={TF_LABEL[tf]} onPick={setInstrument} onClose={() => setRadar(false)} />}
       {glossary && <Glossary focus={glossary.focus} onClose={() => setGlossary(null)} />}
       {welcome && <Welcome onClose={closeWelcome} />}

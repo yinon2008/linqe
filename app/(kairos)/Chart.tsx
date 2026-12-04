@@ -20,6 +20,8 @@ type Props = {
   watermark?: string
   /** Candle colours and chart background chosen by the user. */
   colors?: { up: string; down: string; bg: string }
+  /** Volume columns along the bottom of the plot. */
+  volume?: boolean
 }
 
 const BASE = {
@@ -75,14 +77,14 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors, volume }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; from: number; to: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors }
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume }
   const font = useRef("system-ui, sans-serif")
   const raf = useRef(0)
 
@@ -233,8 +235,24 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.fillRect(x0, Math.min(ye, yt), plotW - x0, Math.abs(yt - ye))
     }
 
-    // candles
     const bw = Math.max(1, Math.floor(barW * 0.72))
+    // volume columns: bottom sixth of the plot, scaled to the tallest one in view
+    if (props.current.volume) {
+      let vmax = 0
+      for (let i = i0; i <= i1; i++) vmax = Math.max(vmax, cs[i].v ?? 0)
+      if (vmax > 0) {
+        const vh = plotH * 0.16
+        for (let i = i0; i <= i1; i++) {
+          const k = cs[i]
+          if (!k.v) continue
+          const h = Math.max(1, (k.v / vmax) * vh)
+          g.fillStyle = rgba(k.c >= k.o ? C.up : C.down, 0.3)
+          g.fillRect(Math.round(X(i) - bw / 2), PAD_T + plotH - h, bw, h)
+        }
+      }
+    }
+
+    // candles
     for (let i = i0; i <= i1; i++) {
       const k = cs[i]
       const up = k.c >= k.o
@@ -451,7 +469,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   useEffect(() => {
     schedule()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors])
+  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume])
 
   // the countdown ticks once a second
   useEffect(() => {
