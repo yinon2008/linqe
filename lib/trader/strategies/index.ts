@@ -6,6 +6,7 @@ import { orb, breakRetest, gap } from './breakout.ts'
 import { emaPullback, vwapStrategy, macdStrategy } from './trend.ts'
 import { rsiDivergence, bollingerStrategy, supplyDemand } from './reversal.ts'
 import { candlePatterns, doubleTopBottom, headShoulders } from './patterns.ts'
+import { turtleSoup, flag, squeeze, donchian, superTrendStrategy, rsi2, ichimoku, prevDay } from './advanced.ts'
 
 export const STRATEGIES: Strategy[] = [
   tjr, obFvg, silverBullet, po3, ote,
@@ -13,6 +14,7 @@ export const STRATEGIES: Strategy[] = [
   emaPullback, vwapStrategy, macdStrategy,
   rsiDivergence, bollingerStrategy, supplyDemand,
   candlePatterns, doubleTopBottom, headShoulders,
+  turtleSoup, flag, squeeze, donchian, prevDay, superTrendStrategy, ichimoku, rsi2,
 ]
 
 export const MIN_CANDLES = 30

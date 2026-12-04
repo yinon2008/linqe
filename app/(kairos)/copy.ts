@@ -51,6 +51,14 @@ export const PLAIN: Record<string, { tagline: string; level: Level; icon: string
   candles: { tagline: 'צורות נרות שמרמזות על היפוך ברמה חשובה.', level: 'קל', icon: '▮' },
   doubletop: { tagline: 'שני שיאים (או שפלים) באותו גובה — המחיר לא מצליח לעבור.', level: 'קל', icon: 'M' },
   hns: { tagline: 'שלושה שיאים, האמצעי הגבוה — תבנית היפוך קלאסית.', level: 'בינוני', icon: '⩙' },
+  turtle: { tagline: 'שבירת שווא של שפל — ואז היפוך חד.', level: 'מתקדם', icon: '' },
+  flag: { tagline: 'תנועה חדה, מנוחה קצרה, והמשך.', level: 'קל', icon: '' },
+  squeeze: { tagline: 'שוק שקט מדי שמתפרץ לכיוון אחד.', level: 'בינוני', icon: '' },
+  donchian: { tagline: 'קונים שיא חדש של 20 נרות, עם המגמה.', level: 'קל', icon: '' },
+  pdh: { tagline: 'פריצה של השיא או השפל של אתמול.', level: 'קל', icon: '' },
+  supertrend: { tagline: 'קו אחד שאומר: מגמה עולה או יורדת.', level: 'קל', icon: '' },
+  ichimoku: { tagline: 'ענן יפני שמראה מגמה ושני קווים שנותנים איתות.', level: 'מתקדם', icon: '' },
+  rsi2: { tagline: 'קונים פאניקה קצרה בתוך מגמה עולה ארוכה.', level: 'בינוני', icon: '' },
 }
 
 const ESC = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

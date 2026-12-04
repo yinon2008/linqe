@@ -167,3 +167,18 @@ export function follow(sig: Signal, candles: Candle[], fillBars = 3): Followed {
   const sign = sig.dir === 'long' ? 1 : -1
   return { state: r.outcome, exit: r.exit, ret: (sign * (r.exit - sig.entry)) / Math.abs(sig.entry), closedT: candles[r.last].t }
 }
+
+/** The exact context the replay gave a strategy at candle `i`: what was knowable at that moment. */
+export function ctxAt(ctx: Ctx, i: number, window = 250): Ctx {
+  const c = ctx.candles
+  const slice = c.slice(Math.max(0, i + 1 - window), i + 1)
+  let hs: Candle[] | null = null
+  const htf = ctx.htf
+  if (htf && ctx.hasTime && htf.length > 1) {
+    const span = Math.min(SPAN['1d'], Math.max(60, htf[1].t - htf[0].t))
+    let h = 0
+    while (h < htf.length && htf[h].t + span <= c[i].t) h++
+    hs = h >= 20 ? htf.slice(Math.max(0, h - 120), h) : null
+  }
+  return { ...ctx, candles: slice, htf: hs }
+}

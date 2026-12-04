@@ -15,6 +15,7 @@ import ScreenshotImport from './ScreenshotImport'
 import type { ImportResult } from './ScreenshotImport'
 import { Glossary, Radar, Welcome } from './Overlays'
 import { Budget } from './Budget'
+import { Learn } from './Learn'
 import { DecisionCard, Journal } from './Live'
 import type { JournalEntry } from './Live'
 import { backtest, follow, summarize } from '@/lib/trader/backtest'
@@ -123,6 +124,7 @@ export default function TraderPage() {
   const [glossary, setGlossary] = useState<{ focus: string | null } | null>(null)
   const [radar, setRadar] = useState(false)
   const [budget, setBudget] = useState(false)
+  const [learn, setLearn] = useState<string | null>(null)
   const [tick, setTick] = useState<{ symbol: string; price: number; t: number } | null>(null)
   const [forming, setForming] = useState<Candle | null>(null)
   const [journal, setJournal] = useState<JournalEntry[]>([])
@@ -407,6 +409,9 @@ export default function TraderPage() {
               רדאר שוק
             </button>
           )}
+          <button onClick={() => setLearn(shown?.strategyId ?? 'ema')} className="btn px-4 py-2 text-[13px] font-medium" title="לימוד עצמי של כל שיטה עם דוגמאות אמיתיות">
+            לימוד שיטות
+          </button>
           <button onClick={() => setGlossary({ focus: null })} className="btn px-4 py-2 text-[13px] font-medium" title="הסבר על כל המונחים">
             מילון מושגים
           </button>
@@ -604,6 +609,7 @@ export default function TraderPage() {
             showPrices={showPrices}
             simple={simple}
             onTerm={openTerm}
+            onLearn={setLearn}
           />
         </div>
       </main>
@@ -618,6 +624,7 @@ export default function TraderPage() {
           }}
         />
       )}
+      {learn && <Learn ctx={ctx} symbol={data?.instrument.symbol ?? instrument.symbol} startId={learn} onClose={() => setLearn(null)} />}
       {budget && (
         <Budget
           onOpen={(inst, frame, strategy) => {

@@ -121,3 +121,17 @@ test('backtest: the allow filter drops signals on rejected candles', () => {
   assert.ok(even.every((t) => ((candles[t.i].t / 300) | 0) % 2 === 0))
   assert.equal(backtest('candles', ctxOf(candles), { maxBars: 5, allow: () => false }).length, 0)
 })
+
+test('ctxAt: rebuilds the moment of each replayed signal', async () => {
+  const { ctxAt } = await import('./backtest.ts')
+  const candles = randomWalk(21, 400)
+  const ctx = ctxOf(candles)
+  for (const id of ['turtle', 'donchian', 'squeeze', 'ema']) {
+    for (const t of backtest(id, ctx, { maxBars: 12 }).slice(0, 4)) {
+      const a = runStrategy(id, ctxAt(ctx, t.i))
+      assert.equal(a.status, 'setup', id)
+      assert.equal(a.setup?.entry, t.entry)
+      assert.equal(a.setup?.targets[0], t.target)
+    }
+  }
+})

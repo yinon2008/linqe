@@ -16,6 +16,7 @@ type Props = {
   /** Rendered above the verdict and below the strategy list. */
   top?: ReactNode
   bottom?: ReactNode
+  onLearn?: (strategyId: string) => void
   ctx: Ctx | null
   /** 'auto' lets the system show the strongest result; otherwise a strategy id. */
   strategyId: string
@@ -517,7 +518,7 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
   )
 }
 
-export default function Panel({ top, bottom, ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
+export default function Panel({ top, bottom, onLearn, ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
   const strategy = shown ? STRATEGIES.find((s) => s.id === shown.strategyId) : undefined
   const box = useRef<HTMLElement>(null)
   // a new symbol or strategy starts from the top, where the verdict is
@@ -567,6 +568,11 @@ export default function Panel({ top, bottom, ctx, strategyId, onStrategy, all, v
                   </li>
                 ))}
               </ol>
+                          {onLearn && (
+                <button onClick={() => onLearn(strategy.id)} className="btn mt-2 w-full px-4 py-2.5 text-[13px] font-medium">
+                  למד את השיטה עם דוגמאות אמיתיות
+                </button>
+              )}
             </Block>
           )}
 

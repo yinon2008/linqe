@@ -61,7 +61,7 @@ test('screenshot-style data disables time and volume strategies only', () => {
   const candles = randomWalk(7, 120).map((c) => ({ ...c, t: 0, v: null }))
   const ctx = ctxOf(candles, { hasTime: false, hasVolume: false })
   const off = STRATEGIES.filter((s) => runStrategy(s.id, ctx).status === 'disabled').map((s) => s.id).sort()
-  assert.deepEqual(off, ['gap', 'orb', 'po3', 'silverbullet', 'vwap'])
+  assert.deepEqual(off, ['gap', 'orb', 'pdh', 'po3', 'silverbullet', 'vwap'])
   for (const s of STRATEGIES) checkSane(runStrategy(s.id, ctx), ctx)
 })
 
