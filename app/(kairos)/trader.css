@@ -1,159 +1,166 @@
-/* KAIROS — futuristic terminal theme. Everything is scoped under .kx so the host site is untouched. */
+/* KAIROS theme: neutral charcoal, one acid-lime accent, large soft cards. Scoped under .kx. */
 .kx {
-  --bg: #04060c;
-  --panel: rgba(13, 18, 30, 0.72);
-  --panel-solid: #0a0e18;
-  --line: rgba(120, 160, 255, 0.13);
-  --line-strong: rgba(120, 160, 255, 0.28);
-  --text: #eaf0ff;
-  --dim: #9aa6c2;
-  --mute: #5f6b88;
-  --cyan: #22e3ff;
-  --violet: #9d7bff;
-  --up: #19f5a5;
-  --down: #ff4d6d;
-  --amber: #ffc24a;
+  --bg: #0b0b0d;
+  --card: #151517;
+  --card-2: #1c1c1f;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #f4f4f5;
+  --dim: #a1a1aa;
+  --mute: #6b6b74;
+  --accent: #d9f24f;
+  --accent-ink: #0b0b0d;
+  --up: #c5ee4f;
+  --down: #ff8f85;
+  --amber: #f2c46d;
+  /* legacy aliases used across the components */
+  --cyan: var(--accent);
+  --violet: #d4d4d8;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-heebo), system-ui, sans-serif;
+  font-family: var(--font-latin), var(--font-heebo), system-ui, sans-serif;
+  letter-spacing: -0.005em;
 }
 .kx .mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-latin), var(--font-heebo), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
-/* animated backdrop: slow aurora + faint grid */
+/* backdrop: flat charcoal with a very soft vignette, nothing animated */
 .kx-bg {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(60% 50% at 85% -10%, rgba(34, 227, 255, 0.16), transparent 70%),
-    radial-gradient(50% 45% at 5% 105%, rgba(157, 123, 255, 0.17), transparent 70%),
-    var(--bg);
-}
-.kx-bg::before {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background-image:
-    linear-gradient(rgba(120, 160, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(120, 160, 255, 0.05) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(closest-side, #000 20%, transparent 75%);
-  animation: kx-drift 40s linear infinite;
-}
-@keyframes kx-drift {
-  to {
-    transform: translate3d(44px, 44px, 0);
-  }
+  background: radial-gradient(120% 80% at 50% -20%, #17171a 0%, var(--bg) 60%);
 }
 
 .kx .glass {
-  background: var(--panel);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: var(--card);
   border: 1px solid var(--line);
 }
 .kx .card {
   position: relative;
-  border-radius: 16px;
+  border-radius: 22px;
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(20, 28, 46, 0.7), rgba(10, 14, 24, 0.7));
+  background: var(--card);
+}
+.kx .card-2 {
+  border-radius: 16px;
+  background: var(--card-2);
 }
 .kx .card-glow::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, var(--glow, var(--cyan)), transparent 40%, transparent 60%, var(--glow2, var(--violet)));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  content: none;
 }
 .kx .brand {
-  background: linear-gradient(90deg, var(--cyan), var(--violet));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  letter-spacing: 0.18em;
-}
-.kx .btn {
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: rgba(20, 28, 46, 0.6);
   color: var(--text);
-  transition: border-color 0.15s, background 0.15s, transform 0.1s, box-shadow 0.15s;
+  letter-spacing: 0.14em;
+}
+
+.kx .btn {
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.1s;
 }
 .kx .btn:hover {
-  border-color: var(--line-strong);
-  background: rgba(30, 42, 68, 0.7);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 .kx .btn:active {
   transform: translateY(1px);
 }
 .kx .btn-primary {
-  border: 0;
-  color: #04060c;
-  font-weight: 800;
-  background: linear-gradient(90deg, var(--cyan), #7aa8ff 55%, var(--violet));
-  box-shadow: 0 0 22px rgba(34, 227, 255, 0.28);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 .kx .btn-primary:hover {
-  background: linear-gradient(90deg, #6bedff, #9dbfff 55%, #b79cff);
-  box-shadow: 0 0 30px rgba(34, 227, 255, 0.45);
+  background: #e6fa6a;
+  border-color: #e6fa6a;
+}
+.kx .btn-ink {
+  border-color: #0b0b0d;
+  background: #0b0b0d;
+  color: #f4f4f5;
+  font-weight: 600;
+}
+.kx .btn-ink:hover {
+  background: #1c1c1f;
+  border-color: #1c1c1f;
 }
 .kx :focus-visible {
-  outline: 2px solid var(--cyan);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .kx .field {
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: rgba(4, 6, 12, 0.7);
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
   color: var(--text);
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
 .kx .field:focus {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(34, 227, 255, 0.15);
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.03);
 }
 
-/* live dot */
+/* segmented pills */
+.kx .seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--card-2);
+}
+.kx .seg > button {
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dim);
+  transition: color 0.15s, background 0.15s;
+  white-space: nowrap;
+}
+.kx .seg > button:hover {
+  color: var(--text);
+}
+.kx .seg > button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.kx .seg-quiet > button[aria-pressed='true'] {
+  background: #f4f4f5;
+  color: #0b0b0d;
+}
+
 .kx .live {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 99px;
   background: var(--up);
-  box-shadow: 0 0 0 0 rgba(25, 245, 165, 0.6);
-  animation: kx-ping 1.8s ease-out infinite;
-}
-@keyframes kx-ping {
-  to {
-    box-shadow: 0 0 0 9px rgba(25, 245, 165, 0);
-  }
+  flex-shrink: 0;
 }
 
 .kx .rise {
-  animation: kx-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: kx-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes kx-rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
 }
 .kx .pop {
-  animation: kx-pop 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation: kx-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
 }
 @keyframes kx-pop {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.97);
   }
 }
 .kx .ring-arc {
@@ -163,7 +170,7 @@
   transition: inset-inline-start 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .kx .shimmer {
-  background: linear-gradient(90deg, rgba(120, 160, 255, 0.06), rgba(120, 160, 255, 0.16), rgba(120, 160, 255, 0.06));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
   background-size: 200% 100%;
   animation: kx-shimmer 1.4s linear infinite;
 }
@@ -177,41 +184,53 @@
   position: absolute;
   inset-inline: 0;
   top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
   animation: kx-scan 1.6s ease-in-out infinite;
 }
 @keyframes kx-scan {
   50% {
-    top: calc(100% - 2px);
+    top: calc(100% - 1px);
   }
+}
+
+/* dotted texture, as a quiet surface detail */
+.kx .dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 9px 9px;
 }
 
 /* glossary term */
 .kx .term {
-  border-bottom: 1px dashed rgba(34, 227, 255, 0.6);
+  border-bottom: 1px dotted currentColor;
   cursor: help;
   color: inherit;
+  font: inherit;
 }
 .kx .term:hover {
-  color: var(--cyan);
+  opacity: 0.7;
 }
 
 .kx .scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(120, 160, 255, 0.25) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 .kx .scroll::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 .kx .scroll::-webkit-scrollbar-thumb {
-  background: rgba(120, 160, 255, 0.22);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 99px;
 }
 
+.kx .eyebrow {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mute);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .kx *,
-  .kx-bg::before {
+  .kx * {
     animation: none !important;
     transition: none !important;
   }

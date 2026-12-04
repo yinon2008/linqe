@@ -17,13 +17,13 @@ export function Modal({ title, subtitle, onClose, children, wide }: { title: str
   }, [onClose])
   return (
     <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`glass pop flex max-h-[88vh] w-full flex-col rounded-t-3xl sm:rounded-3xl ${wide ? 'sm:max-w-[760px]' : 'sm:max-w-[560px]'}`} style={{ background: 'rgba(9,13,23,0.94)' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`glass pop flex max-h-[88vh] w-full flex-col rounded-t-[28px] sm:rounded-[28px] ${wide ? 'sm:max-w-[760px]' : 'sm:max-w-[560px]'}`} style={{ background: '#151517' }}>
         <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
           <div>
-            <h2 className="text-[18px] font-extrabold">{title}</h2>
+            <h2 className="text-[18px] font-semibold">{title}</h2>
             {subtitle && <p className="mt-0.5 text-[12.5px] text-[var(--dim)]">{subtitle}</p>}
           </div>
-          <button onClick={onClose} aria-label="סגירה" className="btn h-9 w-9 shrink-0 text-[15px]">
+          <button onClick={onClose} aria-label="סגירה" className="btn flex h-9 w-9 shrink-0 items-center justify-center text-[13px]">
             ✕
           </button>
         </div>
@@ -51,9 +51,9 @@ export function Glossary({ focus, onClose }: { focus: string | null; onClose: ()
         {list.map((t) => {
           const on = t.term === focus
           return (
-            <li key={t.term} ref={on ? target : undefined} className="card p-3.5" style={on ? { borderColor: 'var(--cyan)', boxShadow: '0 0 24px -8px var(--cyan)' } : undefined}>
+            <li key={t.term} ref={on ? target : undefined} className="card p-3.5" style={on ? { borderColor: 'var(--accent)' } : undefined}>
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-[15px] font-extrabold text-[var(--cyan)]" dir="auto">
+                <span className="text-[15px] font-semibold text-[var(--cyan)]" dir="auto">
                   {t.term}
                 </span>
                 {t.aka && (
@@ -73,9 +73,9 @@ export function Glossary({ focus, onClose }: { focus: string | null; onClose: ()
 }
 
 const STEPS = [
-  { icon: '⌕', title: 'בוחרים מה לנתח', text: 'מקלידים סימול (למשל AAPL או QQQ) או מעלים צילום מסך של גרף. המערכת מושכת את הנרות ומציירת אותם.' },
-  { icon: '✺', title: 'המערכת סורקת לבד', text: `${STRATEGIES.length} שיטות מסחר נבדקות מול הגרף לפי חוקים קבועים — בלי AI ובלי ניחושים. מקבלים שורה תחתונה אחת: יש סטאפ, או אין.` },
-  { icon: '◎', title: 'רואים את התוכנית והסיכון', text: 'אם יש סטאפ — מופיעים על הגרף כניסה, סטופ ויעדים, וכמה כסף מסכנים מול כמה אפשר להרוויח. כל מונח מודגש אפשר ללחוץ ולקבל הסבר.' },
+  { icon: '1', title: 'בוחרים מה לנתח', text: 'מקלידים סימול (למשל AAPL או QQQ) או מעלים צילום מסך של גרף. המערכת מושכת את הנרות ומציירת אותם.' },
+  { icon: '2', title: 'המערכת סורקת לבד', text: `${STRATEGIES.length} שיטות מסחר נבדקות מול הגרף לפי חוקים קבועים — בלי AI ובלי ניחושים. מקבלים שורה תחתונה אחת: יש סטאפ, או אין.` },
+  { icon: '3', title: 'רואים את התוכנית והסיכון', text: 'אם יש סטאפ — מופיעים על הגרף כניסה, סטופ ויעדים, וכמה כסף מסכנים מול כמה אפשר להרוויח. כל מונח מודגש אפשר ללחוץ ולקבל הסבר.' },
 ]
 
 export function Welcome({ onClose }: { onClose: () => void }) {
@@ -84,17 +84,17 @@ export function Welcome({ onClose }: { onClose: () => void }) {
       <ol className="space-y-3">
         {STEPS.map((s, i) => (
           <li key={i} className="card rise flex gap-3.5 p-4" style={{ animationDelay: `${i * 90}ms` }}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[20px] font-black text-[#04060c]" style={{ background: 'linear-gradient(135deg, var(--cyan), var(--violet))' }}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[17px] font-semibold text-[#0b0b0d]">
               {s.icon}
             </span>
             <div>
-              <h3 className="text-[15px] font-extrabold">{s.title}</h3>
+              <h3 className="text-[15px] font-semibold">{s.title}</h3>
               <p className="mt-1 text-[13px] leading-relaxed text-[var(--dim)]">{s.text}</p>
             </div>
           </li>
         ))}
       </ol>
-      <p className="mt-4 rounded-xl border border-[rgba(255,194,74,0.25)] bg-[rgba(255,194,74,0.07)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#ffdf9c]">
+      <p className="mt-4 rounded-xl border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#f2d9a0]">
         זה כלי ניתוח, לא ייעוץ השקעות. סטאפ הוא לא הבטחה לרווח — רוב הסוחרים היומיים מפסידים כסף. ההחלטה והאחריות שלך.
       </p>
       <button onClick={onClose} className="btn btn-primary mt-4 w-full px-4 py-3 text-[15px]">

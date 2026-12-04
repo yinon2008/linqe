@@ -19,16 +19,16 @@ type Props = {
 }
 
 const C = {
-  bg: '#070a12',
-  grid: 'rgba(120,160,255,0.07)',
-  axis: '#8f9bb8',
-  text: '#eaf0ff',
-  up: '#19f5a5',
-  down: '#ff4d6d',
-  entry: '#22e3ff',
-  cross: '#5f6b88',
+  bg: '#151517',
+  grid: 'rgba(255,255,255,0.055)',
+  axis: '#7c7c85',
+  text: '#f4f4f5',
+  up: '#c5ee4f',
+  down: '#ff8f85',
+  entry: '#f4f4f5',
+  cross: '#55555d',
 }
-const AXIS_W = 66
+const AXIS_W = 74
 const AXIS_H = 24
 const PAD_T = 10
 
@@ -78,7 +78,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const canvas = canvasRef.current
     const wrap = wrapRef.current
     if (!canvas || !wrap) return
-    const { candles: cs, annotations: anns, setup: su, hasTime: ht, showPrices: sp, tf: frame, watermark: wm } = props.current
+    const { candles: cs, annotations: anns, setup: su, hasTime: ht, showPrices: sp, tf: frame } = props.current
     const dpr = window.devicePixelRatio || 1
     const W = wrap.clientWidth
     const H = wrap.clientHeight
@@ -89,10 +89,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const g = canvas.getContext('2d')
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const bgGrad = g.createLinearGradient(0, 0, 0, H)
-    bgGrad.addColorStop(0, '#0a0f1c')
-    bgGrad.addColorStop(1, '#05070d')
-    g.fillStyle = bgGrad
+    g.fillStyle = C.bg
     g.fillRect(0, 0, W, H)
     const FONT = '12px ' + font.current
     g.font = FONT
@@ -101,16 +98,6 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const plotW = W - AXIS_W
     const plotH = H - AXIS_H - PAD_T
     if (n === 0 || plotW < 40 || plotH < 40) return
-
-    if (wm) {
-      g.save()
-      g.font = '800 ' + Math.round(Math.min(plotW / Math.max(wm.length, 3) * 1.1, plotH * 0.42)) + 'px ' + font.current
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      g.fillStyle = 'rgba(120,160,255,0.045)'
-      g.fillText(wm, plotW / 2, PAD_T + plotH / 2)
-      g.restore()
-    }
 
     const { from, to } = view.current
     const barW = plotW / (to - from)
@@ -151,13 +138,15 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) {
       const y = Math.round(Y(p)) + 0.5
       g.strokeStyle = C.grid
+      g.setLineDash([1, 5])
       g.beginPath()
       g.moveTo(0, y)
       g.lineTo(plotW, y)
       g.stroke()
+      g.setLineDash([])
       if (sp) {
         g.fillStyle = C.axis
-        g.fillText(fmtPrice(p), plotW + 8, y)
+        g.fillText(fmtPrice(p), plotW + 10, y)
       }
     }
 
@@ -236,9 +225,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       const col = k.c >= k.o ? C.up : C.down
       const y = Math.round(Y(k.c)) + 0.5
       g.save()
-      g.strokeStyle = rgba(col, 0.75)
-      g.shadowColor = col
-      g.shadowBlur = 8
+      g.strokeStyle = rgba(col, 0.55)
       g.setLineDash([2, 4])
       g.beginPath()
       g.moveTo(0, y)
@@ -332,15 +319,12 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
         const y = Math.round(Y(p)) + 0.5
         g.strokeStyle = rgba(color, 0.95)
         g.lineWidth = 1.4
-        g.shadowColor = color
-        g.shadowBlur = 10
         g.setLineDash([7, 4])
         g.beginPath()
         g.moveTo(0, y)
         g.lineTo(plotW, y)
         g.stroke()
         g.setLineDash([])
-        g.shadowBlur = 0
         g.fillStyle = color
         g.textAlign = 'right'
         g.textBaseline = 'bottom'
@@ -358,9 +342,11 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     for (const t of tags) {
       if (t.y < PAD_T - 4 || t.y > PAD_T + plotH + 4) continue
       g.fillStyle = t.color
-      g.fillRect(plotW + 1, t.y - 9, AXIS_W - 2, 18)
-      g.fillStyle = '#04060c'
-      label(g, t.text, plotW + 7, t.y + 0.5)
+      g.beginPath()
+      g.roundRect(plotW + 3, t.y - 10, AXIS_W - 7, 20, 10)
+      g.fill()
+      g.fillStyle = '#0b0b0d'
+      label(g, t.text, plotW + 10, t.y + 0.5)
     }
 
     // crosshair + readout
@@ -378,10 +364,12 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.stroke()
       g.setLineDash([])
       if (sp) {
-        g.fillStyle = '#1c2540'
-        g.fillRect(plotW + 1, cr.y - 9, AXIS_W - 2, 18)
+        g.fillStyle = '#2a2a2e'
+        g.beginPath()
+        g.roundRect(plotW + 3, cr.y - 10, AXIS_W - 7, 20, 10)
+        g.fill()
         g.fillStyle = C.text
-        g.fillText(fmtPrice(hi - ((cr.y - PAD_T) / plotH) * (hi - lo)), plotW + 7, cr.y + 0.5)
+        g.fillText(fmtPrice(hi - ((cr.y - PAD_T) / plotH) * (hi - lo)), plotW + 10, cr.y + 0.5)
       }
     }
     if (sp) {
@@ -397,7 +385,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.textBaseline = 'top'
       g.fillStyle = rgba(C.bg, 0.8)
       g.fillRect(6, 6, g.measureText(text).width + 12, 20)
-      g.fillStyle = k.c >= k.o ? C.up : C.down
+      g.fillStyle = C.axis
       g.fillText(text, 12, 10)
     }
   }

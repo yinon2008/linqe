@@ -26,17 +26,62 @@ const DEFAULT: Instrument = findInstrument('QQQ') as Instrument
 function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <svg viewBox="0 0 64 64" className="h-8 w-8" aria-hidden>
-        <defs>
-          <linearGradient id="kx-logo" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#22e3ff" />
-            <stop offset="1" stopColor="#9d7bff" />
-          </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="60" height="60" rx="14" fill="#04060c" stroke="url(#kx-logo)" strokeWidth="3" />
-        <path d="M20 14v36M20 33l22-19M27 27l17 23" fill="none" stroke="url(#kx-logo)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span className="brand mono hidden text-[17px] font-extrabold sm:inline">KAIROS</span>
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)]" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="#0b0b0d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M7 4v16M7 12.5 16 4M10.5 9.5 17 20" />
+        </svg>
+      </span>
+      <span className="brand text-[15px] font-semibold">KAIROS</span>
+    </div>
+  )
+}
+
+type DayStats = { high: number; low: number; volume: number; upShare: number | null }
+
+/** High, low, volume and the share of volume traded in rising candles, for the last session on the chart. */
+function dayStats(candles: Candle[], tf: Timeframe): DayStats | null {
+  const n = candles.length
+  if (!n) return null
+  const day = nyParts(candles[n - 1].t).date
+  let high = -Infinity
+  let low = Infinity
+  let volume = 0
+  let upVol = 0
+  for (let i = n - 1; i >= 0; i--) {
+    const k = candles[i]
+    if (tf !== '1d' && nyParts(k.t).date !== day) break
+    if (tf === '1d' && i < n - 20) break
+    high = Math.max(high, k.h)
+    low = Math.min(low, k.l)
+    volume += k.v ?? 0
+    if (k.c >= k.o) upVol += k.v ?? 0
+  }
+  // before the open the current session has no volume yet: fall back to the latest session that traded
+  if (volume === 0 && tf !== '1d') {
+    let d = ''
+    for (let i = n - 1; i >= 0; i--) {
+      const k = candles[i]
+      if (!(k.v && k.v > 0) && !d) continue
+      const date = nyParts(k.t).date
+      if (!d) d = date
+      if (date !== d) break
+      volume += k.v ?? 0
+      if (k.c >= k.o) upVol += k.v ?? 0
+    }
+  }
+  return { high, low, volume, upShare: volume > 0 ? upVol / volume : null }
+}
+
+const compact = (v: number) => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : String(Math.round(v)))
+const px2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="eyebrow">{label}</div>
+      <div className="mono mt-1 truncate text-[15px] font-medium" dir="ltr" style={{ textAlign: 'right' }}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -190,96 +235,101 @@ export default function TraderPage() {
   const change = useMemo(() => (data && !image ? dayChange(data.candles, data.tf) : null), [data, image])
   const openTerm = useCallback((term: string) => setGlossary({ focus: term }), [])
 
+  const stats = data && !image ? dayStats(data.candles, data.tf) : null
+  const pulseColor = !pulse ? 'var(--dim)' : pulse.score >= 20 ? 'var(--up)' : pulse.score <= -20 ? 'var(--down)' : 'var(--amber)'
+
   return (
     <div className="flex h-full flex-col">
-      <header className="glass relative z-20 m-2 mb-0 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-3 py-2.5 lg:m-3 lg:mb-0">
+      <header className="relative z-20 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-1 pt-4 lg:px-6">
         <Logo />
-
-        {image ? (
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2 text-[13px]">
-            <span className="font-bold">צילום מסך</span>
-            <span className="text-[var(--dim)]">
-              {image.candles.length} נרות · {image.calibrated ? 'מכויל' : 'בלי מחירים'}
-            </span>
-            <button onClick={() => setImage(null)} className="mr-1 text-[var(--cyan)] hover:underline">
-              חזרה לסימול
-            </button>
-          </div>
-        ) : (
-          <>
-            <SymbolSearch value={instrument.symbol} onPick={setInstrument} />
-            <div className="flex rounded-xl border border-[var(--line)] p-0.5" role="group" aria-label="טווח זמן">
-              {TIMEFRAMES.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTf(t)}
-                  aria-pressed={t === tf}
-                  className={`rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-semibold transition-colors ${t === tf ? 'bg-[rgba(34,227,255,0.16)] text-[var(--cyan)] shadow-[0_0_16px_-4px_var(--cyan)]' : 'text-[var(--dim)] hover:text-[var(--text)]'}`}
-                >
-                  {TF_LABEL[t]}
-                </button>
-              ))}
-            </div>
-            {last && (
-              <div className="flex items-baseline gap-2" dir="ltr">
-                <span className="mono text-[18px] font-bold">{last.c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                {change != null && (
-                  <span className="mono text-[12.5px] font-bold" style={{ color: change >= 0 ? 'var(--up)' : 'var(--down)' }} title="שינוי מול הסגירה הקודמת">
-                    {change >= 0 ? '▲' : '▼'} {Math.abs(change * 100).toFixed(2)}%
-                  </span>
-                )}
-              </div>
-            )}
-            <span className="hidden max-w-[220px] truncate text-[12.5px] text-[var(--mute)] xl:inline" dir="auto">
-              {instrument.name !== instrument.symbol ? instrument.name : ''}
-            </span>
-          </>
-        )}
-
-        <div className="mr-auto flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-[var(--line)] p-0.5" role="group" aria-label="רמת פירוט">
-            {[
-              [true, 'פשוט'],
-              [false, 'מקצועי'],
-            ].map(([v, name]) => (
-              <button
-                key={String(v)}
-                onClick={() => setSimple(v as boolean)}
-                aria-pressed={simple === v}
-                className={`rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${simple === v ? 'bg-[rgba(157,123,255,0.2)] text-[#c9b8ff]' : 'text-[var(--dim)] hover:text-[var(--text)]'}`}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          {!image && (
-            <button onClick={() => setRadar(true)} className="btn px-3 py-2 text-[13px] font-semibold" title="סריקת נכסים פופולריים בכל השיטות">
-              <span className="text-[var(--cyan)]">◉</span> רדאר
-            </button>
-          )}
-          <button onClick={() => setGlossary({ focus: null })} className="btn px-3 py-2 text-[13px] font-semibold" title="הסבר על כל המונחים">
-            <span className="text-[var(--violet)]">?</span> מילון
+        <div className="seg mr-2" role="group" aria-label="רמת פירוט">
+          <button onClick={() => setSimple(true)} aria-pressed={simple}>
+            תצוגה פשוטה
           </button>
+          <button onClick={() => setSimple(false)} aria-pressed={!simple}>
+            תצוגה מקצועית
+          </button>
+        </div>
+        <div className="mr-auto flex flex-wrap items-center gap-2">
           {!image && (
-            <button onClick={() => fetchData(instrument, tf, false)} disabled={loading} title="רענן נתונים" aria-label="רענן נתונים" className="btn h-[38px] w-[38px] text-[15px] disabled:opacity-50">
-              <span className={loading ? 'inline-block animate-spin' : ''}>↻</span>
+            <button onClick={() => setRadar(true)} className="btn px-4 py-2 text-[13px] font-medium" title="סריקת נכסים פופולריים בכל השיטות">
+              רדאר שוק
             </button>
           )}
+          <button onClick={() => setGlossary({ focus: null })} className="btn px-4 py-2 text-[13px] font-medium" title="הסבר על כל המונחים">
+            מילון מושגים
+          </button>
           <button
             onClick={() => {
               setPasted(null)
               setImportOpen(true)
             }}
-            className="btn btn-primary px-3.5 py-2 text-[13px]"
+            className="btn btn-primary px-4 py-2 text-[13px]"
           >
             העלאת צילום מסך
           </button>
         </div>
       </header>
 
-      <main className="scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 lg:flex-row lg:gap-3 lg:overflow-hidden lg:p-3">
-        <div className="card relative flex h-[46vh] shrink-0 flex-col overflow-hidden lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
-          <div className="relative min-h-0 flex-1">
+      <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:gap-4 lg:overflow-hidden lg:px-6 lg:pb-6 lg:pt-3">
+        <section className="card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5">
+            {image ? (
+              <div>
+                <div className="flex items-center gap-3">
+                  <h1 className="text-[22px] font-medium">צילום מסך</h1>
+                  <button onClick={() => setImage(null)} className="btn px-3 py-1 text-[12px]">
+                    חזרה לסימול
+                  </button>
+                </div>
+                <p className="mt-1 text-[13px] text-[var(--dim)]">
+                  {image.candles.length} נרות · {image.calibrated ? 'מחירים מכוילים' : 'בלי מחירים אמיתיים'}
+                </p>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <div className="flex items-center gap-3">
+                  <SymbolSearch value={instrument.symbol} onPick={setInstrument} />
+                  <span className="hidden max-w-[260px] truncate text-[13px] text-[var(--mute)] sm:inline" dir="auto">
+                    {instrument.name !== instrument.symbol ? instrument.name : ''}
+                  </span>
+                </div>
+                <div className="mt-3 flex items-baseline gap-3" dir="ltr" style={{ justifyContent: 'flex-end' }}>
+                  {last ? (
+                    <>
+                      <span className="mono text-[40px] font-medium leading-none tracking-tight sm:text-[46px]">{px2(last.c)}</span>
+                      <span className="text-[12px] text-[var(--mute)]">USD</span>
+                      {change != null && (
+                        <span className="mono text-[14px] font-medium" style={{ color: change >= 0 ? 'var(--up)' : 'var(--down)' }} title="שינוי מול הסגירה הקודמת">
+                          {change >= 0 ? '↗' : '↘'} {Math.abs(change * 100).toFixed(2)}%
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="shimmer h-[44px] w-[200px] rounded-xl" />
+                  )}
+                </div>
+              </div>
+            )}
+            {!image && (
+              <div className="flex items-center gap-2">
+                <div className="seg seg-quiet" role="group" aria-label="טווח זמן">
+                  {TIMEFRAMES.map((t) => (
+                    <button key={t} onClick={() => setTf(t)} aria-pressed={t === tf}>
+                      {TF_LABEL[t]}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => fetchData(instrument, tf, false)} disabled={loading} title="רענן נתונים" aria-label="רענן נתונים" className="btn flex h-[34px] w-[34px] items-center justify-center disabled:opacity-50">
+                  <svg viewBox="0 0 24 24" className={`h-[15px] w-[15px] ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="relative mt-2 h-[44vh] min-h-[260px] lg:h-auto lg:min-h-0 lg:flex-1">
             {ctx ? (
               <Chart
                 candles={ctx.candles}
@@ -288,7 +338,6 @@ export default function TraderPage() {
                 hasTime={ctx.hasTime}
                 showPrices={showPrices}
                 tf={ctx.tf}
-                watermark={image ? '' : (data?.instrument.symbol ?? '')}
                 resetKey={image ? `img-${image.candles.length}-${image.calibrated}` : `${data?.instrument.symbol}-${data?.tf}`}
               />
             ) : (
@@ -301,17 +350,49 @@ export default function TraderPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="relative h-24 w-56 overflow-hidden rounded-xl border border-[var(--line)] scan">
+                  <div className="dots scan relative h-24 w-56 overflow-hidden rounded-2xl">
                     <span className="absolute inset-0 flex items-center justify-center">טוען נתונים…</span>
                   </div>
                 )}
               </div>
             )}
             {image && !image.calibrated && (
-              <div className="absolute bottom-3 right-3 rounded-lg border border-[rgba(255,194,74,0.3)] bg-[rgba(9,13,23,0.9)] px-2.5 py-1.5 text-[11.5px] text-[#ffdf9c]">בלי כיול מחיר — הסקאלה לא אמיתית</div>
+              <div className="card-2 absolute bottom-3 right-4 px-3 py-1.5 text-[11.5px] text-[#f2d9a0]">בלי כיול מחיר — הסקאלה לא אמיתית</div>
             )}
           </div>
-          <div className="flex items-center gap-2 border-t border-[var(--line)] px-3 py-1.5 text-[11px] text-[var(--mute)]">
+
+          {stats && (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[var(--line)] px-5 py-4 md:grid-cols-[1fr_1fr_1fr_1.5fr]">
+              <Stat label={tf === '1d' ? 'טווח 20 ימים' : 'טווח היום'}>
+                {px2(stats.low)} – {px2(stats.high)}
+              </Stat>
+              <Stat label={tf === '1d' ? 'נפח 20 ימים' : 'נפח יום המסחר האחרון'}>{stats.volume > 0 ? compact(stats.volume) : '—'}</Stat>
+              <div className="min-w-0">
+                <div className="eyebrow">דופק השוק</div>
+                <div className="mt-1 truncate text-[15px] font-medium" style={{ color: pulseColor }}>
+                  {pulse?.label ?? '—'}
+                </div>
+              </div>
+              <div className="col-span-2 min-w-0 md:col-span-1">
+                <div className="eyebrow">נפח בנרות עולים מול יורדים</div>
+                {stats.upShare != null ? (
+                  <>
+                    <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-[var(--card-2)]" dir="ltr">
+                      <span className="rounded-full" style={{ width: `${stats.upShare * 100}%`, background: 'var(--accent)' }} />
+                    </div>
+                    <div className="mono mt-1.5 flex justify-between text-[12px] text-[var(--dim)]" dir="ltr">
+                      <span>{Math.round(stats.upShare * 100)}% עולים</span>
+                      <span>{100 - Math.round(stats.upShare * 100)}% יורדים</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-1 text-[15px] text-[var(--dim)]">—</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 border-t border-[var(--line)] px-5 py-2.5 text-[11px] text-[var(--mute)]">
             {image ? (
               <span>נרות שנקראו מצילום מסך · גלגלת לזום, גרירה להזזה</span>
             ) : (
@@ -323,8 +404,9 @@ export default function TraderPage() {
               </>
             )}
           </div>
-        </div>
-        <div className="shrink-0 lg:order-1 lg:h-full lg:w-[410px]">
+        </section>
+
+        <div className="shrink-0 lg:order-1 lg:h-full lg:w-[400px]">
           <Panel
             ctx={ctx}
             strategyId={strategyId}

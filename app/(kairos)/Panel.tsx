@@ -60,9 +60,9 @@ function T({ children, onTerm }: { children: string; onTerm: (term: string) => v
 
 function Block({ title, hint, children, delay = 0 }: { title: string; hint?: string; children: ReactNode; delay?: number }) {
   return (
-    <section className="rise px-4 pt-5" style={{ animationDelay: `${delay}ms` }}>
-      <div className="mb-2.5 flex items-baseline justify-between gap-3">
-        <h3 className="text-[12px] font-bold tracking-[0.14em] text-[var(--dim)]">{title}</h3>
+    <section className="rise pt-6" style={{ animationDelay: `${delay}ms` }}>
+      <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
+        <h3 className="text-[15px] font-medium text-[var(--text)]">{title}</h3>
         {hint && <span className="text-[11.5px] text-[var(--mute)]">{hint}</span>}
       </div>
       {children}
@@ -70,13 +70,13 @@ function Block({ title, hint, children, delay = 0 }: { title: string; hint?: str
   )
 }
 
-function Ring({ value, color, caption }: { value: number; color: string; caption: string }) {
+function Ring({ value, color, caption, track = "rgba(255,255,255,0.1)", sub = "var(--dim)" }: { value: number; color: string; caption: string; track?: string; sub?: string }) {
   const R = 44
   const LEN = 2 * Math.PI * R
   return (
     <div className="relative h-[112px] w-[112px] shrink-0" role="img" aria-label={`${caption} ${value} מתוך 100`}>
       <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-        <circle cx="56" cy="56" r={R} fill="none" stroke="rgba(120,160,255,0.12)" strokeWidth="9" />
+        <circle cx="56" cy="56" r={R} fill="none" stroke={track} strokeWidth="6" />
         <circle
           className="ring-arc"
           cx="56"
@@ -84,18 +84,17 @@ function Ring({ value, color, caption }: { value: number; color: string; caption
           r={R}
           fill="none"
           stroke={color}
-          strokeWidth="9"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={LEN}
           strokeDashoffset={LEN * (1 - Math.max(0, Math.min(100, value)) / 100)}
-          style={{ filter: `drop-shadow(0 0 7px ${color})` }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="mono text-[30px] font-bold leading-none" style={{ color }}>
+        <span className="mono text-[32px] font-medium leading-none" style={{ color }}>
           {value}
         </span>
-        <span className="mt-1 text-[10.5px] tracking-wide text-[var(--dim)]">{caption}</span>
+        <span className="mt-1 text-[10.5px]" style={{ color: sub }}>{caption}</span>
       </div>
     </div>
   )
@@ -153,22 +152,49 @@ function heroFor(strategyId: string, verdict: Verdict | null, shown: Analysis | 
   }
 }
 
-function Hero({ copy, onTerm }: { copy: HeroCopy; onTerm: (t: string) => void }) {
+function Hero({ copy, shown, showPrices, onTerm }: { copy: HeroCopy; shown: Analysis | null; showPrices: boolean; onTerm: (t: string) => void }) {
+  // a complete verdict fills the whole card with its colour; waiting states stay quiet
+  const fill = copy.color === UP ? 'var(--accent)' : copy.color === DOWN ? 'var(--down)' : copy.color === AMBER ? '#ececea' : null
+  const ink = fill ? '#0b0b0d' : 'var(--text)'
+  const soft = fill ? 'rgba(11,11,13,0.62)' : 'var(--dim)'
+  const su = fill && shown?.setup && showPrices ? shown.setup : null
   return (
-    <div className="card card-glow rise mx-4 mt-4 overflow-hidden p-4" style={{ ['--glow' as string]: copy.color, boxShadow: `0 18px 50px -28px ${copy.color}` }}>
+    <div className="rise overflow-hidden rounded-[22px] p-5" style={{ background: fill ?? 'var(--card)', color: ink, border: fill ? 'none' : '1px solid var(--line)' }}>
       <div className="flex items-center gap-4">
-        <Ring value={copy.score} color={copy.color} caption="מוכנות" />
+        <Ring value={copy.score} color={fill ? '#0b0b0d' : 'var(--accent)'} caption="מוכנות" track={fill ? 'rgba(11,11,13,0.13)' : undefined} sub={soft} />
         <div className="min-w-0">
-          {copy.kicker && <div className="mb-1 text-[11.5px] font-medium text-[var(--dim)]">{copy.kicker}</div>}
-          <h2 className="text-[21px] font-extrabold leading-tight" style={{ color: copy.color }}>
+          {copy.kicker && (
+            <div className="mb-1.5 text-[12px] font-medium" style={{ color: soft }}>
+              {copy.kicker}
+            </div>
+          )}
+          <h2 className="text-[24px] font-semibold leading-[1.15] tracking-tight">
             <T onTerm={onTerm}>{copy.title}</T>
           </h2>
         </div>
       </div>
       {copy.body && (
-        <p className="mt-3 text-[13.5px] leading-relaxed text-[#cfd8ee]">
+        <p className="mt-4 text-[13.5px] leading-relaxed" style={{ color: fill ? 'rgba(11,11,13,0.78)' : '#d4d4d8' }}>
           <T onTerm={onTerm}>{copy.body}</T>
         </p>
+      )}
+      {su && (
+        <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4" style={{ borderColor: 'rgba(11,11,13,0.14)' }}>
+          {[
+            ['כניסה', su.entry],
+            ['סטופ', su.stop],
+            ['יעד 1', su.targets[0]],
+          ].map(([name, v]) => (
+            <div key={name as string}>
+              <div className="text-[11.5px]" style={{ color: soft }}>
+                {name}
+              </div>
+              <div className="mono mt-0.5 text-[16px] font-semibold" dir="ltr" style={{ textAlign: 'right' }}>
+                {price(v as number)}
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   )
@@ -181,7 +207,7 @@ function PulseMeter({ pulse, simple }: { pulse: Pulse; simple: boolean }) {
     <Block title="דופק השוק" hint="לאן המחיר נוטה עכשיו" delay={60}>
       <div className="card p-3.5">
         <div className="mb-2.5 flex items-baseline justify-between">
-          <span className="text-[17px] font-extrabold" style={{ color }}>
+          <span className="text-[20px] font-medium" style={{ color }}>
             {pulse.label}
           </span>
           <span className="mono text-[12px] text-[var(--dim)]" dir="ltr">
@@ -189,10 +215,10 @@ function PulseMeter({ pulse, simple }: { pulse: Pulse; simple: boolean }) {
             {pulse.score}
           </span>
         </div>
-        <div dir="ltr" className="relative h-2.5 rounded-full" style={{ background: 'linear-gradient(90deg, var(--down), #5f6b88 50%, var(--up))', opacity: 0.9 }}>
+        <div dir="ltr" className="relative mx-2 h-2 rounded-full" style={{ background: 'linear-gradient(90deg, #ff8f85, #f2c46d 50%, #c5ee4f)' }}>
           <span
-            className="needle absolute top-1/2 h-5 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-            style={{ insetInlineStart: `${pos}%`, boxShadow: `0 0 12px 2px ${color}` }}
+            className="needle absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#151517] bg-white"
+            style={{ insetInlineStart: `${pos}%` }}
           />
         </div>
         <div dir="ltr" className="mt-1.5 flex justify-between text-[10.5px] text-[var(--mute)]">
@@ -207,7 +233,7 @@ function PulseMeter({ pulse, simple }: { pulse: Pulse; simple: boolean }) {
                 <span className="mt-[3px] text-[10px]" style={{ color: f.value > 0 ? UP : f.value < 0 ? DOWN : 'var(--mute)' }}>
                   {f.value > 0 ? '▲' : f.value < 0 ? '▼' : '■'}
                 </span>
-                <span className="text-[#cfd8ee]">
+                <span className="text-[#d4d4d8]">
                   {!simple && <span className="text-[var(--dim)]">{f.label}: </span>}
                   {f.text}
                 </span>
@@ -235,7 +261,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
   const size = positionSize(instrument, s.entry, s.stop, settings.account, settings.riskPct)
   const long = s.dir === 'long'
   const steps: { tag: string; color: string; p: number; text: string; ratio?: number }[] = [
-    { tag: 'כניסה', color: CYAN, p: s.entry, text: long ? 'קונים סביב המחיר הזה' : 'מוכרים בחסר סביב המחיר הזה' },
+    { tag: 'כניסה', color: 'var(--text)', p: s.entry, text: long ? 'קונים סביב המחיר הזה' : 'מוכרים בחסר סביב המחיר הזה' },
     { tag: 'סטופ', color: DOWN, p: s.stop, text: 'אם המחיר מגיע לכאן — התוכנית נכשלה, יוצאים בהפסד' },
     ...s.targets.map((t, i) => ({ tag: `יעד ${i + 1}`, color: UP, p: t, text: i === 0 ? 'כאן לוקחים רווח' : 'יעד נוסף אם התנועה ממשיכה', ratio: rr(s.entry, s.stop, t) })),
   ]
@@ -246,7 +272,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
       <div className="card overflow-hidden">
         {steps.map((r) => (
           <div key={r.tag} className="flex items-center gap-3 border-b border-[var(--line)] px-3.5 py-2.5 last:border-b-0">
-            <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: r.color, boxShadow: `0 0 10px ${r.color}` }} />
+            <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: r.color }} />
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-bold" style={{ color: r.color }}>
                 <T onTerm={onTerm}>{r.tag}</T>
@@ -254,7 +280,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
               {simple && <div className="text-[11.5px] leading-snug text-[var(--dim)]">{r.text}</div>}
             </div>
             <div className="flex items-center gap-2" dir="ltr">
-              {r.ratio != null && <span className="mono rounded-md bg-[rgba(120,160,255,0.12)] px-1.5 py-0.5 text-[11px] text-[var(--dim)]">1:{r.ratio.toFixed(1)}</span>}
+              {r.ratio != null && <span className="mono rounded-md bg-[rgba(255,255,255,0.12)] px-1.5 py-0.5 text-[11px] text-[var(--dim)]">1:{r.ratio.toFixed(1)}</span>}
               <span className="mono text-[15px] font-bold text-[var(--text)]">{price(r.p)}</span>
             </div>
           </div>
@@ -266,7 +292,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
           <span>מה מסכנים</span>
           <span>מה אפשר להרוויח (יעד אחרון)</span>
         </div>
-        <div className="flex h-2.5 overflow-hidden rounded-full">
+        <div className="flex h-1.5 gap-1 overflow-hidden rounded-full">
           <span style={{ width: `${riskShare}%`, background: DOWN }} />
           <span className="flex-1" style={{ background: UP }} />
         </div>
@@ -275,10 +301,10 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
         ) : (
           <>
             <div className="mt-2 flex justify-between">
-              <span className="mono text-[19px] font-bold" style={{ color: DOWN }} dir="ltr">
+              <span className="mono text-[22px] font-medium" style={{ color: DOWN }} dir="ltr">
                 −{money(size.riskUsd)}
               </span>
-              <span className="mono text-[19px] font-bold" style={{ color: UP }} dir="ltr">
+              <span className="mono text-[22px] font-medium" style={{ color: UP }} dir="ltr">
                 +{money(size.riskUsd * lastRatio)}
               </span>
             </div>
@@ -347,7 +373,7 @@ function Checklist({ a, onTerm }: { a: Analysis; onTerm: (t: string) => void }) 
             <li key={i} className="flex items-start gap-3 px-3.5 py-2.5 text-[13px] leading-snug">
               <span
                 className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
-                style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)`, boxShadow: c.met ? `0 0 10px -2px ${color}` : undefined }}
+                style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}
               >
                 {c.met ? '✓' : c.required ? '✕' : '–'}
               </span>
@@ -360,7 +386,7 @@ function Checklist({ a, onTerm }: { a: Analysis; onTerm: (t: string) => void }) 
                   </span>
                 )}
               </span>
-              <span className={`mr-auto shrink-0 rounded-md px-1.5 py-0.5 text-[10px] ${c.required ? 'bg-[rgba(120,160,255,0.14)] text-[var(--dim)]' : 'text-[var(--mute)]'}`}>{c.required ? 'חובה' : 'חיזוק'}</span>
+              <span className={`mr-auto shrink-0 rounded-md px-1.5 py-0.5 text-[10px] ${c.required ? 'bg-[rgba(255,255,255,0.14)] text-[var(--dim)]' : 'text-[var(--mute)]'}`}>{c.required ? 'חובה' : 'חיזוק'}</span>
             </li>
           )
         })}
@@ -378,7 +404,7 @@ function Risks({ a, onTerm }: { a: Analysis; onTerm: (t: string) => void }) {
       ) : (
         <ul className="space-y-2">
           {a.risks.map((r, i) => (
-            <li key={i} className="flex items-start gap-2.5 rounded-xl border border-[rgba(255,194,74,0.25)] bg-[rgba(255,194,74,0.07)] px-3 py-2.5 text-[13px] leading-snug text-[#ffdf9c]">
+            <li key={i} className="flex items-start gap-2.5 rounded-xl border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3 py-2.5 text-[13px] leading-snug text-[#f2d9a0]">
               <span className="shrink-0">⚠</span>
               <span>
                 <T onTerm={onTerm}>{r}</T>
@@ -397,7 +423,7 @@ function StatusPill({ r }: { r: Analysis | undefined }) {
     const long = r.setup.dir === 'long'
     const color = long ? UP : DOWN
     return (
-      <span className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-bold" style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)`, boxShadow: `0 0 14px -4px ${color}` }}>
+      <span className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-bold" style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}>
         {long ? '▲ לונג' : '▼ שורט'} · {r.setup.grade}
       </span>
     )
@@ -407,14 +433,14 @@ function StatusPill({ r }: { r: Analysis | undefined }) {
   const v = readiness(r)
   return (
     <span className="flex shrink-0 items-center gap-1.5" title="כמה מתנאי החובה כבר מתקיימים">
-      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-[rgba(120,160,255,0.14)]">
+      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-[rgba(255,255,255,0.14)]">
         <span className="block h-full rounded-full bg-[var(--cyan)]" style={{ width: `${Math.round((v / 69) * 100)}%`, opacity: 0.8 }} />
       </span>
     </span>
   )
 }
 
-const LEVEL_COLOR: Record<string, string> = { קל: UP, בינוני: AMBER, מתקדם: 'var(--violet)' }
+const LEVEL_COLOR: Record<string, string> = { קל: UP, בינוני: AMBER, מתקדם: '#c4b5fd' }
 
 function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx | null; all: Confluence | null; strategyId: string; onStrategy: (id: string) => void; simple: boolean }) {
   const res = new Map((all?.results ?? []).map((r) => [r.strategyId, r]))
@@ -433,11 +459,11 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
           onClick={() => onStrategy(s.id)}
           title={off ?? undefined}
           aria-pressed={active}
-          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right transition-colors ${
-            active ? 'border-[var(--cyan)] bg-[rgba(34,227,255,0.09)]' : 'border-transparent hover:border-[var(--line)] hover:bg-[rgba(120,160,255,0.06)]'
+          className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-right transition-colors ${
+            active ? 'border-[var(--line-strong)] bg-[var(--card-2)]' : 'border-transparent hover:bg-[rgba(255,255,255,0.04)]'
           } ${off ? 'opacity-45' : ''}`}
         >
-          <span className="mono flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] text-[14px] text-[var(--cyan)]">{info?.icon ?? '•'}</span>
+          <span className="mono flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{String(STRATEGIES.indexOf(s) + 1).padStart(2, '0')}</span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <span className="truncate text-[13.5px] font-semibold text-[var(--text)]" dir="auto">
@@ -462,15 +488,15 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
       <button
         onClick={() => onStrategy('auto')}
         aria-pressed={strategyId === 'auto'}
-        className={`mb-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right transition-colors ${
-          strategyId === 'auto' ? 'border-[var(--cyan)] bg-[rgba(34,227,255,0.09)]' : 'border-[var(--line)] hover:bg-[rgba(120,160,255,0.06)]'
+        className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-right transition-colors ${
+          strategyId === 'auto' ? 'border-[var(--line-strong)] bg-[var(--card-2)]' : 'border-[var(--line)] hover:bg-[rgba(255,255,255,0.04)]'
         }`}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[15px] font-black text-[#04060c]" style={{ background: 'linear-gradient(135deg, var(--cyan), var(--violet))' }}>
-          ✺
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#0b0b0d" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 12 17 7" /></svg>
         </span>
         <span className="flex-1">
-          <span className="block text-[13.5px] font-bold">סריקה אוטומטית</span>
+          <span className="block text-[13.5px] font-semibold">סריקה אוטומטית</span>
           <span className="block text-[11.5px] text-[var(--dim)]">המערכת בודקת את כל {STRATEGIES.length} השיטות ומציגה את החזקה ביותר</span>
         </span>
       </button>
@@ -496,19 +522,19 @@ export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse
     box.current?.scrollTo({ top: 0 })
   }, [instrument.symbol, strategyId])
   return (
-    <aside ref={box} className="glass scroll flex w-full flex-col rounded-2xl [&>*]:shrink-0 lg:h-full lg:overflow-y-auto lg:rounded-2xl">
+    <aside ref={box} className="scroll flex w-full flex-col [&>*]:shrink-0 lg:h-full lg:overflow-y-auto lg:pl-1">
       {!ctx ? (
-        <div className="space-y-3 p-4">
+        <div className="space-y-3">
           <div className="shimmer h-[150px] rounded-2xl" />
           <div className="shimmer h-[120px] rounded-2xl" />
           <div className="shimmer h-[220px] rounded-2xl" />
         </div>
       ) : (
         <>
-          <Hero key={`${strategyId}-${shown?.strategyId}-${shown?.status}`} copy={heroFor(strategyId, verdict, shown)} onTerm={onTerm} />
+          <Hero key={`${strategyId}-${shown?.strategyId}-${shown?.status}`} copy={heroFor(strategyId, verdict, shown)} shown={shown} showPrices={showPrices} onTerm={onTerm} />
 
           {strategy && shown && (
-            <div className="rise mx-4 mt-3 flex items-center justify-between gap-2 text-[12.5px]">
+            <div className="rise mt-3 flex items-center justify-between gap-2 px-1 text-[12.5px]">
               <span className="text-[var(--dim)]">
                 מוצג על הגרף: <span className="font-bold text-[var(--text)]" dir="auto">{strategy.name}</span>
               </span>
@@ -527,10 +553,10 @@ export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse
 
           {strategy && (
             <Block title={`איך עובדת ${strategy.name}`} delay={270}>
-              <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#cfd8ee]">
+              <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#d4d4d8]">
                 {strategy.explain.map((line, i) => (
                   <li key={i} className="flex gap-2.5">
-                    <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[rgba(34,227,255,0.12)] text-[11px] text-[var(--cyan)]">{i + 1}</span>
+                    <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{i + 1}</span>
                     <span>
                       <T onTerm={onTerm}>{line.replace(/^\s*\d+[.)]\s*/, '')}</T>
                     </span>
@@ -544,7 +570,7 @@ export default function Panel({ ctx, strategyId, onStrategy, all, verdict, pulse
         </>
       )}
 
-      <p className="mt-auto px-4 pb-4 pt-6 text-[11px] leading-relaxed text-[var(--mute)]">
+      <p className="mt-auto px-1 pb-2 pt-8 text-[11px] leading-relaxed text-[var(--mute)]">
         כלי ניתוח לפי חוקים קבועים, לא ייעוץ השקעות. המערכת מראה אם תנאי השיטה מתקיימים — ההחלטה והאחריות שלך. רוב הסוחרים היומיים מפסידים כסף.
       </p>
     </aside>

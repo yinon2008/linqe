@@ -58,10 +58,10 @@ export default function SymbolSearch({ value, onPick }: { value: string; onPick:
             ;(e.target as HTMLInputElement).blur()
           }
         }}
-        className="field mono w-[150px] px-3 py-2 text-[14px] font-bold uppercase tracking-wide placeholder:font-normal placeholder:normal-case placeholder:text-[var(--mute)]"
+        className="field mono w-[150px] rounded-full px-4 py-2 text-[15px] font-semibold uppercase tracking-wide placeholder:font-normal placeholder:normal-case placeholder:text-[var(--mute)]"
       />
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-[300px] overflow-hidden pop rounded-xl border border-[var(--line-strong)] bg-[#0a0e18] shadow-2xl shadow-black/70">
+        <div className="absolute left-0 top-full z-50 mt-1 w-[300px] overflow-hidden pop rounded-2xl border border-[var(--line-strong)] bg-[#1c1c1f] shadow-2xl shadow-black/70">
           {results.length === 0 ? (
             <div className="px-3 py-3 text-right text-[13px] text-[var(--dim)]" dir="rtl">
               הסימול לא ברשימה. נתמכות מניות S&amp;P 500 ו-NASDAQ-100, וגם SPY, QQQ, ES, NQ.
@@ -75,7 +75,7 @@ export default function SymbolSearch({ value, onPick }: { value: string; onPick:
                   pick(r)
                 }}
                 onMouseEnter={() => setHi(i)}
-                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left ${i === hi ? 'bg-[rgba(34,227,255,0.1)]' : ''}`}
+                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left ${i === hi ? 'bg-[rgba(255,255,255,0.07)]' : ''}`}
               >
                 <span className="w-16 shrink-0 mono text-[13px] font-bold text-[var(--text)]">{r.symbol}</span>
                 <span className="flex-1 truncate text-[12px] text-[var(--dim)]" dir="auto">

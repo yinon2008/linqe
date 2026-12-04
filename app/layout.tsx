@@ -13,12 +13,12 @@ export const metadata: Metadata = {
   twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
 }
 
-export const viewport: Viewport = { themeColor: '#04060c' }
+export const viewport: Viewport = { themeColor: '#0b0b0d' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="he">
-      <body className="min-h-screen bg-[#04060c] text-white">{children}</body>
+      <body className="min-h-screen bg-[#0b0b0d] text-white">{children}</body>
     </html>
   )
 }
