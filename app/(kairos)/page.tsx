@@ -17,6 +17,8 @@ import { Glossary, Radar, Welcome } from './Overlays'
 import { Budget } from './Budget'
 import { Learn } from './Learn'
 import { MyTrade } from './MyTrade'
+import { ChartLook, DEFAULT_COLORS, validColors } from './ChartLook'
+import type { ChartColors } from './ChartLook'
 import type { ClosedTrade } from './MyTrade'
 import type { Position } from '@/lib/trader/position'
 import { DecisionCard, Journal } from './Live'
@@ -29,6 +31,7 @@ import { tickCandle } from '@/lib/trader/yahoo'
 type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; forming: Candle | null; fetchedAt: number }
 
 const JOURNAL = 'trader.journal'
+const CHART = 'trader.chart'
 const POSITIONS = 'trader.positions'
 const CLOSED = 'trader.closed'
 
@@ -133,6 +136,32 @@ export default function TraderPage() {
   const [tick, setTick] = useState<{ symbol: string; price: number; t: number } | null>(null)
   const [forming, setForming] = useState<Candle | null>(null)
   const formingKey = useRef('')
+  const [chartColors, setChartColors] = useState<ChartColors>(DEFAULT_COLORS)
+  const [bigChart, setBigChart] = useState(false)
+  const pickColors = (c: ChartColors) => {
+    setChartColors(c)
+    try {
+      localStorage.setItem(CHART, JSON.stringify(c))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  useEffect(() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(CHART) ?? 'null') as unknown
+      if (validColors(c)) setChartColors(c)
+    } catch {
+      /* keep the defaults */
+    }
+  }, [])
+  useEffect(() => {
+    if (!bigChart) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBigChart(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [bigChart])
   const [positions, setPositions] = useState<Record<string, Position>>({})
   const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([])
   const [journal, setJournal] = useState<JournalEntry[]>([])
@@ -440,6 +469,23 @@ export default function TraderPage() {
     return [...base, ...mine]
   }, [shown, myPos])
 
+  const chartTools = (
+    <>
+      <ChartLook colors={chartColors} onChange={pickColors} />
+      <button
+        onClick={() => setBigChart((b) => !b)}
+        aria-pressed={bigChart}
+        title={bigChart ? 'חזרה לתצוגה רגילה (Esc)' : 'גרף גדול על כל המסך'}
+        aria-label={bigChart ? 'חזרה לתצוגה רגילה' : 'גרף גדול על כל המסך'}
+        className="btn flex h-[34px] w-[34px] items-center justify-center"
+      >
+        <svg viewBox="0 0 24 24" className="h-[15px] w-[15px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          {bigChart ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+        </svg>
+      </button>
+    </>
+  )
+
   const liveClock = live ? new Date(live.t * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''
   const openTerm = useCallback((term: string) => setGlossary({ focus: term }), [])
 
@@ -488,7 +534,7 @@ export default function TraderPage() {
       </header>
 
       <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:gap-4 lg:overflow-hidden lg:px-6 lg:pb-6 lg:pt-3">
-        <section className="card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1">
+        <section className={bigChart ? 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0b0b0d]' : 'card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1'}>
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5">
             {image ? (
               <div>
@@ -497,6 +543,7 @@ export default function TraderPage() {
                   <button onClick={() => setImage(null)} className="btn px-3 py-1 text-[12px]">
                     חזרה לסימול
                   </button>
+                  {chartTools}
                 </div>
                 <p className="mt-1 text-[13px] text-[var(--dim)]">
                   {image.candles.length} נרות · {image.calibrated ? 'מחירים מכוילים' : 'בלי מחירים אמיתיים'}
@@ -570,14 +617,16 @@ export default function TraderPage() {
                     <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
                   </svg>
                 </button>
+                {chartTools}
               </div>
             )}
           </div>
 
-          <div className="relative mt-2 h-[44vh] min-h-[260px] lg:h-auto lg:min-h-0 lg:flex-1">
+          <div className={bigChart ? 'relative mt-2 min-h-0 flex-1' : 'relative mt-2 h-[44vh] min-h-[260px] lg:h-auto lg:min-h-0 lg:flex-1'}>
             {ctx ? (
               <Chart
                 candles={chartCandles}
+                colors={chartColors}
                 closeAt={image ? null : closeAt}
                 annotations={chartAnnotations}
                 setup={shown?.setup ?? null}

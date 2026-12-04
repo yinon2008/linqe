@@ -18,9 +18,11 @@ type Props = {
   closeAt?: number | null
   /** Large faint text behind the candles (the symbol). */
   watermark?: string
+  /** Candle colours and chart background chosen by the user. */
+  colors?: { up: string; down: string; bg: string }
 }
 
-const C = {
+const BASE = {
   bg: '#151517',
   grid: 'rgba(255,255,255,0.055)',
   axis: '#7c7c85',
@@ -33,6 +35,20 @@ const C = {
 const AXIS_W = 74
 const AXIS_H = 24
 const PAD_T = 10
+
+const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16)
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+}
+/** Text colour that stays readable on a filled tag of the given colour. */
+const onTag = (hex: string) => (lum(hex) > 0.45 ? '#0b0b0d' : '#f4f4f5')
+/** On a light background, pale drawing colours are darkened so they stay visible. */
+function darken(hex: string): string {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex) || lum(hex) < 0.6) return hex
+  const n = parseInt(hex.slice(1), 16)
+  const ch = (v: number) => Math.round(v * 0.5).toString(16).padStart(2, '0')
+  return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`
+}
 
 function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16)
@@ -59,14 +75,14 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; from: number; to: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt }
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors }
   const font = useRef("system-ui, sans-serif")
   const raf = useRef(0)
 
@@ -80,7 +96,15 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const canvas = canvasRef.current
     const wrap = wrapRef.current
     if (!canvas || !wrap) return
-    const { candles: cs, annotations: anns, setup: su, hasTime: ht, showPrices: sp, tf: frame } = props.current
+    const { candles: cs, annotations: rawAnns, setup: su, hasTime: ht, showPrices: sp, tf: frame } = props.current
+    const pick = props.current.colors
+    const light = !!pick && lum(pick.bg) > 0.6
+    const C = {
+      ...BASE,
+      ...(pick ?? {}),
+      ...(light ? { grid: 'rgba(0,0,0,0.08)', axis: '#5c5c66', text: '#f4f4f5', entry: '#18181b', cross: '#9a9aa3' } : {}),
+    }
+    const anns = light ? rawAnns.map((a) => ({ ...a, color: darken(a.color) })) : rawAnns
     const dpr = window.devicePixelRatio || 1
     const W = wrap.clientWidth
     const H = wrap.clientHeight
@@ -346,7 +370,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.beginPath()
       g.roundRect(plotW + 3, t.y - 10, AXIS_W - 7, 20, 10)
       g.fill()
-      g.fillStyle = '#0b0b0d'
+      g.fillStyle = onTag(t.color)
       label(g, t.text, plotW + 10, t.y + 0.5)
     }
 
@@ -361,13 +385,13 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.beginPath()
       g.roundRect(plotW + 3, y - 10, AXIS_W - 7, tall ? 36 : 20, 10)
       g.fill()
-      g.fillStyle = '#0b0b0d'
+      g.fillStyle = onTag(col)
       g.font = '600 ' + FONT
       label(g, fmtPrice(last.c), plotW + 10, y + 0.5)
       g.font = FONT
       if (tall) {
         const mm = left >= 3600 ? `${Math.floor(left / 3600)}:${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}` : String(Math.floor(left / 60)).padStart(2, '0')
-        g.fillStyle = 'rgba(11,11,13,0.7)'
+        g.fillStyle = rgba(onTag(col), 0.7)
         label(g, `${mm}:${String(left % 60).padStart(2, '0')}`, plotW + 10, y + 16.5)
       }
     }
@@ -427,7 +451,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   useEffect(() => {
     schedule()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt])
+  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors])
 
   // the countdown ticks once a second
   useEffect(() => {
