@@ -16,6 +16,9 @@ import type { ImportResult } from './ScreenshotImport'
 import { Glossary, Radar, Welcome } from './Overlays'
 import { Budget } from './Budget'
 import { Learn } from './Learn'
+import { MyTrade } from './MyTrade'
+import type { ClosedTrade } from './MyTrade'
+import type { Position } from '@/lib/trader/position'
 import { DecisionCard, Journal } from './Live'
 import type { JournalEntry } from './Live'
 import { backtest, follow, summarize } from '@/lib/trader/backtest'
@@ -26,6 +29,8 @@ import { tickCandle } from '@/lib/trader/yahoo'
 type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; forming: Candle | null; fetchedAt: number }
 
 const JOURNAL = 'trader.journal'
+const POSITIONS = 'trader.positions'
+const CLOSED = 'trader.closed'
 
 const sameSeries = (a: Candle[] | null, b: Candle[] | null) => a === b || (!!a && !!b && a.length === b.length && a[a.length - 1]?.t === b[b.length - 1]?.t && a[a.length - 1]?.c === b[b.length - 1]?.c)
 
@@ -127,6 +132,8 @@ export default function TraderPage() {
   const [learn, setLearn] = useState<string | null>(null)
   const [tick, setTick] = useState<{ symbol: string; price: number; t: number } | null>(null)
   const [forming, setForming] = useState<Candle | null>(null)
+  const [positions, setPositions] = useState<Record<string, Position>>({})
+  const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([])
   const [journal, setJournal] = useState<JournalEntry[]>([])
   const [welcome, setWelcome] = useState(false)
   const reqId = useRef(0)
@@ -146,6 +153,10 @@ export default function TraderPage() {
         if (typeof s.strategyId === 'string') setStrategyId(s.strategyId === 'all' ? 'auto' : s.strategyId)
         if (typeof s.simple === 'boolean') setSimple(s.simple)
       }
+      const ps = JSON.parse(localStorage.getItem(POSITIONS) ?? '{}') as Record<string, Position>
+      if (ps && typeof ps === 'object' && !Array.isArray(ps)) setPositions(ps)
+      const cl = JSON.parse(localStorage.getItem(CLOSED) ?? '[]') as ClosedTrade[]
+      if (Array.isArray(cl)) setClosedTrades(cl.slice(0, 40))
       const j = JSON.parse(localStorage.getItem(JOURNAL) ?? '[]') as JournalEntry[]
       if (Array.isArray(j)) setJournal(j.filter((e) => e && typeof e.id === 'string' && typeof e.t === 'number').slice(0, 60))
     } catch {
@@ -380,6 +391,48 @@ export default function TraderPage() {
     }
   }, [])
 
+  // the user's own trade on this symbol
+  const symbolNow = data?.instrument.symbol ?? instrument.symbol
+  const myPos = !image ? (positions[symbolNow] ?? null) : null
+  const store = (key: string, value: unknown) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  const savePosition = (p: Position) =>
+    setPositions((prev) => {
+      const next = { ...prev, [symbolNow]: p }
+      store(POSITIONS, next)
+      return next
+    })
+  const closePosition = (exit: number) => {
+    if (!myPos) return
+    const sign = myPos.dir === 'long' ? 1 : -1
+    const pnl = (sign * (exit - myPos.entry) * myPos.amount) / myPos.entry
+    setClosedTrades((prev) => {
+      const next = [{ symbol: symbolNow, dir: myPos.dir, entry: myPos.entry, exit, amount: myPos.amount, pnl, t: Math.floor(Date.now() / 1000) }, ...prev].slice(0, 40)
+      store(CLOSED, next)
+      return next
+    })
+    setPositions((prev) => {
+      const next = { ...prev }
+      delete next[symbolNow]
+      store(POSITIONS, next)
+      return next
+    })
+  }
+  const systemDir = verdict && (verdict.kind === 'long' || verdict.kind === 'short') ? verdict.kind : null
+  const chartAnnotations = useMemo(() => {
+    const base = shown?.annotations ?? []
+    if (!myPos) return base
+    const mine: typeof base = [{ type: 'hline', i1: 0, price: myPos.entry, color: '#9ec1ff', label: 'הכניסה שלי' }]
+    if (myPos.stop != null) mine.push({ type: 'hline', i1: 0, price: myPos.stop, color: '#ff8f85', label: 'הסטופ שלי', dashed: true })
+    if (myPos.target != null) mine.push({ type: 'hline', i1: 0, price: myPos.target, color: '#c5ee4f', label: 'היעד שלי', dashed: true })
+    return [...base, ...mine]
+  }, [shown, myPos])
+
   const liveClock = live ? new Date(live.t * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''
   const openTerm = useCallback((term: string) => setGlossary({ focus: term }), [])
 
@@ -519,7 +572,7 @@ export default function TraderPage() {
               <Chart
                 candles={chartCandles}
                 closeAt={image ? null : closeAt}
-                annotations={shown?.annotations ?? []}
+                annotations={chartAnnotations}
                 setup={shown?.setup ?? null}
                 hasTime={ctx.hasTime}
                 showPrices={showPrices}
@@ -594,7 +647,22 @@ export default function TraderPage() {
 
         <div className="shrink-0 lg:order-1 lg:h-full lg:w-[400px]">
           <Panel
-            top={decision && <DecisionCard d={decision} />}
+            top={
+              <>
+                {decision && <DecisionCard d={decision} />}
+                <MyTrade
+                  key={symbolNow}
+                  symbol={symbolNow}
+                  price={image ? null : (price ?? null)}
+                  position={myPos}
+                  setup={shown?.status === 'setup' ? shown.setup : null}
+                  systemDir={systemDir}
+                  closed={closedTrades}
+                  onSave={savePosition}
+                  onClose={closePosition}
+                />
+              </>
+            }
             bottom={!image && <Journal entries={journal} onClear={clearJournal} />}
             ctx={ctx}
             strategyId={strategyId}
