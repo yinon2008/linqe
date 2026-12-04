@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Candle } from '@/lib/trader/types'
+import type { Candle, Instrument } from '@/lib/trader/types'
+import SymbolSearch from './SymbolSearch'
 import { MIN_QUALITY, calibrate, readChartImage, toRelative } from '@/lib/trader/image/reader'
 import type { ReadResult, Region, RGB } from '@/lib/trader/image/reader'
 
@@ -14,7 +15,8 @@ const MAX_W = 2400
 
 const css = (c: RGB | null) => (c ? `rgb(${c[0]},${c[1]},${c[2]})` : 'transparent')
 
-export default function ScreenshotImport({ file, onClose, onDone }: { file: File | null; onClose: () => void; onDone: (r: ImportResult) => void }) {
+export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { file: File | null; onClose: () => void; onDone: (r: ImportResult) => void; onSymbol: (i: Instrument) => void }) {
+  const [inst, setInst] = useState<Instrument | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const source = useRef<HTMLCanvasElement | null>(null) // the image at reading resolution
   const [version, setVersion] = useState(0)
@@ -237,10 +239,34 @@ export default function ScreenshotImport({ file, onClose, onDone }: { file: File
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="flex max-h-full w-full max-w-[1180px] flex-col overflow-hidden rounded-xl border border-[#2a2a2e] bg-[#151517] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#1c1c1f] px-4 py-3">
-          <h2 className="text-[16px] font-bold text-[#f4f4f5]">ניתוח מצילום מסך</h2>
+          <h2 className="text-[16px] font-bold text-[#f4f4f5]">פתיחת מניה</h2>
           <button onClick={onClose} aria-label="סגור" className="rounded-md px-2 py-1 text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-white">
             ✕
           </button>
+        </div>
+
+        <div className="relative z-10 border-b border-[#1c1c1f] px-4 py-3">
+          <p className="text-[14px] font-semibold text-[#f4f4f5]">איזו מניה זו? (חובה)</p>
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#a1a1aa]">
+            הקלד את שם המניה והמערכת תפתח אותה בלייב, עם מחירים אמיתיים בכל טווחי הזמן. אין צורך בצילום — הוא רק עוזר לך לזהות על איזה גרף מדובר.
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+            <div className="w-[230px]">
+              <SymbolSearch value={inst ? inst.symbol : ''} onPick={setInst} />
+            </div>
+            <button
+              onClick={() => inst && onSymbol(inst)}
+              disabled={!inst}
+              className="rounded-full bg-[#d9f24f] px-5 py-2 text-[14px] font-bold text-[#0b0b0d] disabled:cursor-not-allowed disabled:bg-[#2a2a2e] disabled:text-[#6b6b74]"
+            >
+              {inst ? `פתח את ${inst.symbol} בלייב` : 'בחר מניה כדי להמשיך'}
+            </button>
+            {inst && inst.name !== inst.symbol && (
+              <span className="truncate text-[12.5px] text-[#a1a1aa]" dir="auto">
+                {inst.name}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -376,12 +402,14 @@ export default function ScreenshotImport({ file, onClose, onDone }: { file: File
             </button>
             <div className="flex items-center gap-3">
               {!canAnalyze && <span className="text-[12.5px] text-[#ff8f85]">הקריאה לא אמינה מספיק לניתוח</span>}
+              <span className="hidden text-[12px] text-[#6b6b74] sm:inline">המניה לא ברשימה?</span>
               <button
                 onClick={finish}
                 disabled={!canAnalyze}
-                className="rounded-xl bg-[#d9f24f] px-5 py-2 text-[14px] font-bold text-[#06101f] disabled:cursor-not-allowed disabled:bg-[#2a2a2e] disabled:text-[#6b6b74]"
+                title="תמונה קפואה: בלי מחיר חי, בלי ״לקנות / לא לקנות״ ובלי מעקב"
+                className="rounded-full border border-[#3a3a3f] px-4 py-2 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                נתח את הגרף
+                נתח רק את הצילום (בלי לייב)
               </button>
             </div>
           </div>

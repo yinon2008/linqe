@@ -475,7 +475,7 @@ export default function TraderPage() {
             }}
             className="btn btn-primary px-4 py-2 text-[13px]"
           >
-            העלאת צילום מסך
+            פתיחת מניה / צילום
           </button>
         </div>
       </header>
@@ -688,6 +688,12 @@ export default function TraderPage() {
           onClose={() => setImportOpen(false)}
           onDone={(r) => {
             setImage(r)
+            setImportOpen(false)
+          }}
+          onSymbol={(inst) => {
+            setImage(null)
+            setInstrument(inst)
+            setStrategyId('auto')
             setImportOpen(false)
           }}
         />
