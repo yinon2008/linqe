@@ -14,6 +14,8 @@ type Props = {
   tf: Timeframe
   /** Changing this resets zoom and pan (new symbol, timeframe or image). */
   resetKey: string
+  /** Unix seconds when the last candle (the forming one) closes; shows a countdown under the live price. */
+  closeAt?: number | null
   /** Large faint text behind the candles (the symbol). */
   watermark?: string
 }
@@ -57,14 +59,14 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; from: number; to: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark }
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt }
   const font = useRef("system-ui, sans-serif")
   const raf = useRef(0)
 
@@ -338,7 +340,6 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     g.textAlign = 'left'
     g.textBaseline = 'middle'
     const last = cs[n - 1]
-    if (sp) tags.unshift({ y: Y(last.c), color: last.c >= last.o ? C.up : C.down, text: fmtPrice(last.c) })
     for (const t of tags) {
       if (t.y < PAD_T - 4 || t.y > PAD_T + plotH + 4) continue
       g.fillStyle = t.color
@@ -347,6 +348,28 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.fill()
       g.fillStyle = '#0b0b0d'
       label(g, t.text, plotW + 10, t.y + 0.5)
+    }
+
+    // live price tag, drawn last so it sits on top; with a countdown to the candle close when live
+    if (sp) {
+      const col = last.c >= last.o ? C.up : C.down
+      const y = Math.min(PAD_T + plotH - 4, Math.max(PAD_T + 4, Y(last.c)))
+      const until = props.current.closeAt
+      const left = until ? Math.max(0, Math.round(until - Date.now() / 1000)) : -1
+      const tall = left >= 0
+      g.fillStyle = col
+      g.beginPath()
+      g.roundRect(plotW + 3, y - 10, AXIS_W - 7, tall ? 36 : 20, 10)
+      g.fill()
+      g.fillStyle = '#0b0b0d'
+      g.font = '600 ' + FONT
+      label(g, fmtPrice(last.c), plotW + 10, y + 0.5)
+      g.font = FONT
+      if (tall) {
+        const mm = left >= 3600 ? `${Math.floor(left / 3600)}:${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}` : String(Math.floor(left / 60)).padStart(2, '0')
+        g.fillStyle = 'rgba(11,11,13,0.7)'
+        label(g, `${mm}:${String(left % 60).padStart(2, '0')}`, plotW + 10, y + 16.5)
+      }
     }
 
     // crosshair + readout
@@ -404,7 +427,15 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   useEffect(() => {
     schedule()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark])
+  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt])
+
+  // the countdown ticks once a second
+  useEffect(() => {
+    if (!closeAt) return
+    const timer = setInterval(schedule, 1000)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeAt])
 
   useEffect(() => {
     const wrap = wrapRef.current

@@ -67,3 +67,23 @@ test('formingCandle: merges dropped rows with the live trade, ignores leftovers 
   // the leftover row is older than one interval: the market is closed
   assert.equal(formingCandle(all, 3, '5m', all[3].t + 4000, null), null)
 })
+
+test('tickCandle: moves the forming candle and rolls into the next one', async () => {
+  const { tickCandle, parseYahooLast } = await import('./yahoo.ts')
+  const f = { t: 1000, o: 10, h: 10.5, l: 9.8, c: 10.2, v: 5 }
+  assert.deepEqual(tickCandle(f, 700, '5m', { price: 10.9, t: 1100 }), { ...f, h: 10.9, c: 10.9 })
+  assert.deepEqual(tickCandle(f, 700, '5m', { price: 9.5, t: 1299 }), { ...f, l: 9.5, c: 9.5 })
+  assert.equal(tickCandle(f, 700, '5m', { price: 10.2, t: 1100 }), f)
+  // the candle closed: a new one starts at the next boundary
+  assert.deepEqual(tickCandle(f, 700, '5m', { price: 11, t: 1301 }), { t: 1300, o: 11, h: 11, l: 11, c: 11, v: 0 })
+  // no forming candle yet: start the one after the last closed candle
+  assert.deepEqual(tickCandle(null, 700, '5m', { price: 11, t: 1010 }), { t: 1000, o: 11, h: 11, l: 11, c: 11, v: 0 })
+  // an old trade or a gap changes nothing
+  assert.equal(tickCandle(null, 700, '5m', { price: 11, t: 650 }), null)
+  assert.equal(tickCandle(null, 700, '5m', { price: 11, t: 5000 }), null)
+  assert.equal(tickCandle(f, 700, '5m', { price: 11, t: 900 }), f)
+  const json = { chart: { result: [{ meta: { regularMarketPrice: 5, regularMarketTime: 100 }, timestamp: [60, 130], indicators: { quote: [{ open: [4, 6], high: [4, 6], low: [4, 6], close: [4, 6], volume: [1, 0] }] } }] } }
+  assert.deepEqual(parseYahooLast(json), { price: 6, t: 130 })
+  json.chart.result[0].meta.regularMarketTime = 200
+  assert.deepEqual(parseYahooLast(json), { price: 5, t: 200 })
+})

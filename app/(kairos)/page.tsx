@@ -20,6 +20,7 @@ import type { JournalEntry } from './Live'
 import { backtest, follow, summarize } from '@/lib/trader/backtest'
 import { decide } from '@/lib/trader/decision'
 import { isRth } from '@/lib/trader/time'
+import { tickCandle } from '@/lib/trader/yahoo'
 
 type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; forming: Candle | null; fetchedAt: number }
 
@@ -122,6 +123,8 @@ export default function TraderPage() {
   const [glossary, setGlossary] = useState<{ focus: string | null } | null>(null)
   const [radar, setRadar] = useState(false)
   const [budget, setBudget] = useState(false)
+  const [tick, setTick] = useState<{ symbol: string; price: number; t: number } | null>(null)
+  const [forming, setForming] = useState<Candle | null>(null)
   const [journal, setJournal] = useState<JournalEntry[]>([])
   const [welcome, setWelcome] = useState(false)
   const reqId = useRef(0)
@@ -254,7 +257,12 @@ export default function TraderPage() {
   }, [last])
   const closeChange = useMemo(() => (data && !image ? dayChange(data.candles, data.tf) : null), [data, image])
   // the live trade is used when it is newer than the last closed candle
-  const live = data && !image && last && data.live && data.live.t >= last.t ? data.live : null
+  const live = useMemo(() => {
+    if (!data || image || !last) return null
+    const fast = tick && tick.symbol === data.instrument.symbol ? tick : null
+    const best = fast && (!data.live || fast.t >= data.live.t) ? fast : data.live
+    return best && best.t >= last.t ? { price: best.price, t: best.t } : null
+  }, [data, image, last, tick])
   const price = live ? live.price : last?.c
   const change = closeChange != null && last && price != null ? (price / last.c) * (1 + closeChange) - 1 : closeChange
   // a setup is read from the last closed candle; the live price may already have left it behind
@@ -266,12 +274,55 @@ export default function TraderPage() {
     if (sign * (live.price - st.targets[0]) >= 0) return 'המחיר החי כבר הגיע ליעד הראשון — מאוחר מדי להיכנס לסטאפ הזה.'
     return ''
   }, [live, shown])
+  // fast price loop: one small request every 2 s while the tab is visible
+  useEffect(() => {
+    if (image) return
+    let alive = true
+    const symbol = instrument.symbol
+    const pull = async () => {
+      if (document.hidden) return
+      try {
+        const res = await fetch(`/api/trader/quote?symbol=${encodeURIComponent(symbol)}`)
+        const j = (await res.json()) as { live?: { price: number; t: number } | null }
+        if (alive && res.ok && j.live) setTick((p) => (p && p.symbol === symbol && p.t === j.live!.t && p.price === j.live!.price ? p : { symbol, ...j.live! }))
+      } catch {
+        /* the next pull will try again */
+      }
+    }
+    pull()
+    const timer = setInterval(pull, 2000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [image, instrument])
+
+  // the forming candle: the server's copy, moved by every live trade in between
+  useEffect(() => {
+    if (!data || image || !last) return setForming(null)
+    setForming((prev) => {
+      const f = data.forming && data.forming.t > last.t ? data.forming : null
+      if (!f) return prev && prev.t > last.t ? prev : null
+      if (prev && prev.t === f.t) return { ...f, h: Math.max(f.h, prev.h), l: Math.min(f.l, prev.l), c: prev.c }
+      return prev && prev.t > f.t ? prev : f
+    })
+  }, [data, image, last])
+  useEffect(() => {
+    if (!data || image || !last || !tick || tick.symbol !== data.instrument.symbol) return
+    setForming((prev) => {
+      const next = tickCandle(prev, last.t, data.tf, tick)
+      // a candle just closed: fetch it right away so the analysis sees it
+      if (next && prev && next.t > prev.t) fetchData(data.instrument, data.tf, true)
+      return next
+    })
+  }, [tick, data, image, last, fetchData])
+  const closeAt = forming && data && data.tf !== '1d' ? forming.t + (data.tf === '1h' ? 3600 : data.tf === '15m' ? 900 : data.tf === '5m' ? 300 : 60) : null
+
   // the forming candle is drawn on the chart but never analysed
   const chartCandles = useMemo(() => {
     if (!ctx) return []
-    const f = !image && data?.forming
-    return f && last && f.t > last.t ? [...ctx.candles, f] : ctx.candles
-  }, [ctx, image, data?.forming, last])
+    return !image && forming && last && forming.t > last.t ? [...ctx.candles, forming] : ctx.candles
+  }, [ctx, image, forming, last])
 
   // past results of the strategy on screen, for the buy / do not buy answer
   const history = useMemo(() => {
@@ -449,6 +500,7 @@ export default function TraderPage() {
             {ctx ? (
               <Chart
                 candles={chartCandles}
+                closeAt={image ? null : closeAt}
                 annotations={shown?.annotations ?? []}
                 setup={shown?.setup ?? null}
                 hasTime={ctx.hasTime}
@@ -515,7 +567,7 @@ export default function TraderPage() {
               <>
                 <span className={loading ? 'live opacity-40' : 'live'} />
                 <span className="truncate">
-                  {loading ? 'מעדכן…' : `נר אחרון ${updated} (שעון ניו יורק)`} · מחיר ונרות מ-Yahoo, מתעדכן כל 10 שניות · הניתוח על נרות סגורים בלבד
+                  {loading ? 'מעדכן…' : `נר אחרון ${updated} (שעון ניו יורק)`} · מחיר ונרות מ-Yahoo, המחיר מתעדכן כל 2 שניות · הניתוח על נרות סגורים בלבד
                 </span>
               </>
             )}

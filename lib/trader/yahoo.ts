@@ -136,3 +136,34 @@ export function formingCandle(all: Candle[], closedCount: number, tf: Timeframe,
   }
   return { t: first.t, o: first.o, h, l, c, v }
 }
+
+/** The newest price in a chart response: the latest row or the regular-session trade, whichever is later. */
+export function parseYahooLast(json: unknown): Live | null {
+  const meta = parseYahooLive(json)
+  let row: Live | null = null
+  try {
+    const rows = parseYahooChart(json)
+    const k = rows[rows.length - 1]
+    if (k && k.c > 0) row = { price: k.c, t: k.t }
+  } catch {
+    /* fall back to the meta price */
+  }
+  if (!meta) return row
+  if (!row) return meta
+  return row.t > meta.t ? row : meta
+}
+
+/** Fold one live trade into the forming candle; starts the next candle when the current one has closed. */
+export function tickCandle(forming: Candle | null, lastClosedT: number, tf: Timeframe, tick: Live): Candle | null {
+  const span = spanOf(tf)
+  if (forming && tick.t >= forming.t && (tf === '1d' || tick.t < forming.t + span)) {
+    if (tick.price === forming.c) return forming
+    return { ...forming, h: Math.max(forming.h, tick.price), l: Math.min(forming.l, tick.price), c: tick.price }
+  }
+  if (tf === '1d') return forming
+  // the candle after the last known one; anything further away means a gap we cannot place
+  const prevT = forming ? forming.t : lastClosedT
+  const nextT = prevT + span
+  if (tick.t >= nextT && tick.t < nextT + span) return { t: nextT, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: 0 }
+  return forming
+}
