@@ -284,3 +284,80 @@ test('a price label with digits on it is not cut into candles', () => {
   const r = readChartImage(img)
   assert.equal(r.candles.length, 40, r.problems.join(' | '))
 })
+
+/** A zoomed-out chart like a multi-week 5-minute view: one pixel per candle, no gaps, with the usual clutter around it. */
+function renderDense(n: number) {
+  const src = randomWalk(7, n)
+  const width = 200 + n + 500
+  const height = 800
+  const data = new Uint8ClampedArray(width * height * 4)
+  const px = (x: number, y: number, c: RGB) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return
+    const p = (y * width + x) * 4
+    data[p] = c[0]
+    data[p + 1] = c[1]
+    data[p + 2] = c[2]
+    data[p + 3] = 255
+  }
+  for (let p = 3; p < data.length; p += 4) data[p] = 255
+  const hi = Math.max(...src.map((c) => c.h))
+  const lo = Math.min(...src.map((c) => c.l))
+  const Y = (p: number) => Math.round(120 + ((hi - p) / (hi - lo)) * 520)
+  const truth = src.map((c, i) => {
+    const x = 200 + i
+    const up = c.c >= c.o
+    const col = up ? GREEN : RED
+    const yh = Y(c.h)
+    const yl = Math.max(Y(c.l), yh + 1)
+    for (let y = yh; y < yl; y++) px(x, y, col)
+    // volume histogram on the bottom edge of the pane
+    for (let y = 790 - 4 - Math.round(((c.v ?? 0) / 2000) * 30); y < 790; y++) px(x, y, col)
+    return { x, h: yh, l: yl, up }
+  })
+  // price labels on the axis, far to the right
+  for (const [y, col] of [[300, GREEN], [330, RED], [420, GREEN]] as [number, RGB][]) for (let yy = y; yy < y + 18; yy++) for (let x = width - 110; x < width - 60; x++) px(x, yy, col)
+  // coloured legend text above the candles: small glyph-like blocks
+  for (let k = 0; k < 40; k++) for (let yy = 58; yy < 67; yy++) for (let x = 400 + k * 7; x < 400 + k * 7 + 4; x++) if ((x + yy) % 3) px(x, yy, GREEN)
+  // an outlined red quote box with text, left of the first candle
+  for (let x = 65; x < 127; x++) {
+    px(x, 78, RED)
+    px(x, 108, RED)
+  }
+  for (let yy = 78; yy <= 108; yy++) {
+    px(65, yy, RED)
+    px(126, yy, RED)
+  }
+  for (let k = 0; k < 6; k++) for (let yy = 82; yy < 91; yy++) for (let x = 78 + k * 6; x < 78 + k * 6 + 4; x++) px(x, yy, RED)
+  const img: Img = { data, width, height }
+  return { img, truth }
+}
+
+test('a dense chart (one pixel per candle) is read column by column', () => {
+  const { img, truth } = renderDense(600)
+  const r = readChartImage(img)
+  assert.equal(r.dense, true, `not dense: quality ${r.quality}, ${r.candles.length} candles, ${r.problems.join(" | ")}`)
+  assert.ok(r.quality >= MIN_QUALITY, `quality ${r.quality}`)
+  assert.ok(Math.abs(r.candles.length - truth.length) <= 6, `read ${r.candles.length} of ${truth.length}`)
+  const byX = new Map(r.candles.map((c) => [Math.floor(c.x), c]))
+  let exact = 0
+  let colour = 0
+  for (const t of truth) {
+    const c = byX.get(t.x)
+    if (!c) continue
+    if (c.h === t.h && c.l === t.l) exact++
+    if (c.up === t.up) colour++
+    assert.ok(c.o >= c.h && c.o <= c.l && c.c >= c.h && c.c <= c.l, 'open and close stay inside the candle')
+    assert.equal(c.up, c.c <= c.o, 'the estimated body agrees with the colour')
+  }
+  assert.ok(exact >= truth.length * 0.97, `highs/lows exact for ${exact}`)
+  assert.ok(colour >= truth.length * 0.97, `colour right for ${colour}`)
+  // nothing outside the candle area was read: no axis labels, legend text or quote box
+  assert.ok(r.candles.every((c) => c.x >= 200 && c.x < 200 + truth.length && c.h >= 100))
+  assert.ok(r.problems[0].includes('צפוף'))
+})
+
+test('the dense mode does not rescue a normal chart that failed for lack of candles', () => {
+  const r = readChartImage(render(5, dark).img)
+  assert.notEqual(r.dense, true)
+  assert.ok(r.quality < MIN_QUALITY)
+})

@@ -12,7 +12,8 @@ export type Img = { data: Uint8ClampedArray | Uint8Array; width: number; height:
 export type Region = { x0: number; y0: number; x1: number; y1: number }
 /** Pixel-space candle: y grows downwards, so h < l numerically. */
 export type PxCandle = { x: number; w: number; o: number; h: number; l: number; c: number; up: boolean }
-export type ReadResult = { candles: PxCandle[]; up: RGB | null; down: RGB | null; quality: number; problems: string[] }
+/** dense = the chart was so zoomed out that every pixel column is one candle; opens and closes are then estimates. */
+export type ReadResult = { candles: PxCandle[]; up: RGB | null; down: RGB | null; quality: number; problems: string[]; dense?: boolean }
 
 const TOL = 55 // max RGB distance to count as a candle colour
 export const MIN_QUALITY = 0.4
@@ -160,6 +161,24 @@ export function readChartImage(img: Img, opts: { up?: RGB; down?: RGB; region?: 
       if (y - lastY > 1 && y - lastY <= 4 && lastV === m) for (let k = lastY + 1; k < y; k++) mask[k * W + x] = m
       lastY = y
       lastV = m
+    }
+  }
+
+  /** When the normal reading is not usable, try the chart as a dense one (a candle per pixel column). */
+  const orDense = (std: ReadResult): ReadResult => {
+    const d = readDense(mask, W, H, reg)
+    if (!d) return std
+    // a usable normal reading wins, unless it only caught a sliver of what is there (legend text read as candles)
+    if (std.quality >= MIN_QUALITY ? d.candles.length < std.candles.length * 5 : d.quality <= std.quality) return std
+    return {
+      candles: d.candles,
+      up,
+      down,
+      quality: d.quality,
+      dense: true,
+      problems: [
+        'הגרף צפוף מאוד (נר לכל פיקסל), ולכן נקרא במצב צפוף: הגבוה והנמוך של כל נר מדויקים, אבל הפתיחה והסגירה מוערכות. לקריאה מדויקת הגדל את הגרף ל-100–150 נרות, או פשוט הקלד את הסימול למעלה.',
+      ],
     }
   }
 
@@ -387,7 +406,7 @@ export function readChartImage(img: Img, opts: { up?: RGB; down?: RGB; region?: 
   const n = candles.length
   if (n === 0) {
     problems.push('לא נמצאו נרות בתמונה. ודא שזה צילום מסך נקי של גרף נרות.')
-    return { candles, up, down, quality: 0, problems }
+    return orDense({ candles, up, down, quality: 0, problems })
   }
   const pitches: number[] = []
   for (let i = 1; i < n; i++) pitches.push(candles[i].x - candles[i - 1].x)
@@ -429,7 +448,7 @@ export function readChartImage(img: Img, opts: { up?: RGB; down?: RGB; region?: 
   }
   if (n < 20) problems.push(`נקראו רק ${n} נרות. לניתוח אמין צריך לפחות 30.`)
   if (regularity < 0.7) problems.push('המרווחים בין הנרות לא אחידים — ייתכן שיש בתמונה אלמנטים שאינם נרות.')
-  return { candles, up, down, quality: Math.max(0, Math.min(1, quality)), problems }
+  return orDense({ candles, up, down, quality: Math.max(0, Math.min(1, quality)), problems })
 }
 
 /** Convert pixel candles to prices using two reference points on the price axis. */
@@ -450,4 +469,173 @@ export function toRelative(px: PxCandle[]): Candle[] {
   const span = bot - top || 1
   const f = (y: number) => 100 + ((bot - y) / span) * 100
   return px.map((p) => ({ t: 0, o: f(p.o), h: f(p.h), l: f(p.l), c: f(p.c), v: null }))
+}
+
+const median = (v: number[]): number => {
+  const a = [...v].sort((x, y) => x - y)
+  return a.length ? a[a.length >> 1] : 0
+}
+
+/**
+ * Dense charts: zoomed out so far that each candle is one pixel wide and neighbours touch.
+ * Every pixel column is read as one candle. High and low are the ends of the coloured run;
+ * body and wick cannot be told apart at this size, so open and close are estimated from the
+ * colour and from the previous candle's close.
+ */
+function readDense(src: Uint8Array, W: number, H: number, reg: Region): { candles: PxCandle[]; quality: number } | null {
+  const mask = src.slice()
+  // long thin horizontal strokes are box outlines and underlines, never candles
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; ) {
+      if (!mask[y * W + x]) {
+        x++
+        continue
+      }
+      let x1 = x
+      while (x1 + 1 < W && mask[y * W + x1 + 1]) x1++
+      if (x1 - x + 1 >= 10) {
+        let thinPx = 0
+        for (let k = x; k <= x1; k++) {
+          let ext = 1
+          for (let a = y - 1; a >= 0 && mask[a * W + k] && ext < 4; a--) ext++
+          for (let a = y + 1; a < H && mask[a * W + k] && ext < 4; a++) ext++
+          if (ext <= 2) thinPx++
+        }
+        if (thinPx >= (x1 - x + 1) * 0.9) for (let k = x; k <= x1; k++) mask[y * W + k] = 0
+      }
+      x = x1 + 1
+    }
+  }
+
+  type Run = { y0: number; y1: number; ups: number; downs: number }
+  const cols: Run[][] = []
+  for (let x = 0; x < W; x++) {
+    const runs: Run[] = []
+    for (let y = 0; y < H; ) {
+      if (!mask[y * W + x]) {
+        y++
+        continue
+      }
+      const r: Run = { y0: y, y1: y, ups: 0, downs: 0 }
+      while (y < H && mask[y * W + x]) {
+        if (mask[y * W + x] === 1) r.ups++
+        else r.downs++
+        r.y1 = y
+        y++
+      }
+      runs.push(r)
+    }
+    cols.push(runs)
+  }
+
+  // volume bars: the lowest run of most columns ends on one shared baseline
+  const bottoms = new Map<number, number>()
+  let coloured = 0
+  for (const runs of cols) {
+    if (!runs.length) continue
+    coloured++
+    const b = runs[runs.length - 1].y1
+    bottoms.set(b, (bottoms.get(b) ?? 0) + 1)
+  }
+  if (coloured < 30) return null
+  // the baseline is the deepest row where several columns end; bars standing on it that have a candle above them are volume
+  let base = -1
+  const need = Math.max(5, Math.round(coloured * 0.01))
+  bottoms.forEach((n, y) => {
+    const near = n + (bottoms.get(y - 1) ?? 0) + (bottoms.get(y + 1) ?? 0)
+    if (near >= need && y > base) base = y
+  })
+  if (base >= 0) {
+    let on = 0
+    let under = 0
+    for (const runs of cols) {
+      if (!runs.length || runs[runs.length - 1].y1 < base - 3) continue
+      on++
+      if (runs.length > 1) under++
+    }
+    if (under >= on * 0.6) for (let x = 0; x < W; x++) cols[x] = cols[x].filter((r) => r.y1 < base - 3)
+  }
+
+  // price track: centre of the tallest run in each column; a candle must sit near its neighbours' track
+  const centre = (r: Run) => (r.y0 + r.y1) / 2
+  const xs: number[] = []
+  const tall: number[] = []
+  for (let x = 0; x < W; x++) {
+    const runs = cols[x]
+    if (!runs.length) continue
+    let best = runs[0]
+    for (const r of runs) if (r.y1 - r.y0 > best.y1 - best.y0) best = r
+    xs.push(x)
+    tall.push(centre(best))
+  }
+  const lim = Math.max(30, H * 0.12)
+  const picked: { x: number; r: Run }[] = []
+  for (let i = 0; i < xs.length; i++) {
+    const before = tall.slice(Math.max(0, i - 10), i)
+    const after = tall.slice(i + 1, i + 11)
+    const refs = [before.length ? median(before) : null, after.length ? median(after) : null].filter((v): v is number => v != null)
+    let best: Run | null = null
+    let bestD = Infinity
+    for (const r of cols[xs[i]]) {
+      for (const ref of refs) {
+        const d = ref < r.y0 ? r.y0 - ref : ref > r.y1 ? ref - r.y1 : 0
+        if (d < bestD || (d === bestD && best && r.y1 - r.y0 > best.y1 - best.y0)) {
+          bestD = d
+          best = r
+        }
+      }
+    }
+    if (best && bestD <= lim) picked.push({ x: xs[i], r: best })
+  }
+
+  // the chart is the longest stretch of columns with no real break (axis labels and legends sit apart)
+  const maxHole = Math.max(8, Math.round(W * 0.025))
+  let s0 = 0
+  let bestS = 0
+  let bestE = -1
+  for (let i = 1; i <= picked.length; i++) {
+    if (i === picked.length || picked[i].x - picked[i - 1].x > maxHole) {
+      if (i - s0 > bestE - bestS + 1) {
+        bestS = s0
+        bestE = i - 1
+      }
+      s0 = i
+    }
+  }
+  const seq = picked.slice(bestS, bestE + 1)
+  const n = seq.length
+  if (n < 30) return null
+
+  // candles several pixels wide repeat the same column; a dense chart almost never does
+  let same = 0
+  let close = 0
+  const tol = Math.max(3, H * 0.02)
+  for (let i = 1; i < n; i++) {
+    const a = seq[i - 1].r
+    const b = seq[i].r
+    if (a.y0 === b.y0 && a.y1 === b.y1) same++
+    if (b.y0 <= a.y1 + tol && a.y0 <= b.y1 + tol) close++
+  }
+  if (same / (n - 1) > 0.35) return null
+  const continuity = close / (n - 1)
+  if (continuity < 0.8) return null
+
+  const candles: PxCandle[] = []
+  let prevC: number | null = null
+  for (const { x, r } of seq) {
+    const top = r.y0
+    const bottom = r.y1 + 1
+    const span = bottom - top
+    const up = r.ups >= r.downs
+    // y grows downwards: an up candle opens low on screen (large y) and closes high (small y)
+    const c = up ? top + span * 0.2 : bottom - span * 0.2
+    let o = up ? bottom - span * 0.2 : top + span * 0.2
+    if (prevC != null) {
+      const cont = Math.min(bottom, Math.max(top, prevC))
+      if (up ? cont > c : cont < c) o = cont
+    }
+    candles.push({ x: reg.x0 + x + 0.5, w: 1, o: reg.y0 + o, h: reg.y0 + top, l: reg.y0 + bottom, c: reg.y0 + c, up })
+    prevC = c
+  }
+  return { candles, quality: 0.7 * Math.min(1, n / 30) * continuity }
 }
