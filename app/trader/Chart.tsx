@@ -14,22 +14,23 @@ type Props = {
   tf: Timeframe
   /** Changing this resets zoom and pan (new symbol, timeframe or image). */
   resetKey: string
+  /** Large faint text behind the candles (the symbol). */
+  watermark?: string
 }
 
 const C = {
-  bg: '#0b0e14',
-  grid: '#161b25',
-  axis: '#8a93a6',
-  text: '#e6e9ef',
-  up: '#2dd4a7',
-  down: '#f0556a',
-  entry: '#5aa9ff',
-  cross: '#4b5568',
+  bg: '#070a12',
+  grid: 'rgba(120,160,255,0.07)',
+  axis: '#8f9bb8',
+  text: '#eaf0ff',
+  up: '#19f5a5',
+  down: '#ff4d6d',
+  entry: '#22e3ff',
+  cross: '#5f6b88',
 }
 const AXIS_W = 66
 const AXIS_H = 24
 const PAD_T = 10
-const FONT = '12px Heebo, system-ui, sans-serif'
 
 function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16)
@@ -56,14 +57,15 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; from: number; to: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf }
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark }
+  const font = useRef("system-ui, sans-serif")
   const raf = useRef(0)
 
   const resetView = () => {
@@ -76,7 +78,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const canvas = canvasRef.current
     const wrap = wrapRef.current
     if (!canvas || !wrap) return
-    const { candles: cs, annotations: anns, setup: su, hasTime: ht, showPrices: sp, tf: frame } = props.current
+    const { candles: cs, annotations: anns, setup: su, hasTime: ht, showPrices: sp, tf: frame, watermark: wm } = props.current
     const dpr = window.devicePixelRatio || 1
     const W = wrap.clientWidth
     const H = wrap.clientHeight
@@ -87,14 +89,28 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const g = canvas.getContext('2d')
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.fillStyle = C.bg
+    const bgGrad = g.createLinearGradient(0, 0, 0, H)
+    bgGrad.addColorStop(0, '#0a0f1c')
+    bgGrad.addColorStop(1, '#05070d')
+    g.fillStyle = bgGrad
     g.fillRect(0, 0, W, H)
+    const FONT = '12px ' + font.current
     g.font = FONT
     g.direction = 'ltr'
     const n = cs.length
     const plotW = W - AXIS_W
     const plotH = H - AXIS_H - PAD_T
     if (n === 0 || plotW < 40 || plotH < 40) return
+
+    if (wm) {
+      g.save()
+      g.font = '800 ' + Math.round(Math.min(plotW / Math.max(wm.length, 3) * 1.1, plotH * 0.42)) + 'px ' + font.current
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = 'rgba(120,160,255,0.045)'
+      g.fillText(wm, plotW / 2, PAD_T + plotH / 2)
+      g.restore()
+    }
 
     const { from, to } = view.current
     const barW = plotW / (to - from)
@@ -214,6 +230,23 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.fillRect(Math.round(x - bw / 2), top, bw, Math.max(1, Y(Math.min(k.o, k.c)) - top))
     }
 
+    // last price: dotted glowing line
+    {
+      const k = cs[n - 1]
+      const col = k.c >= k.o ? C.up : C.down
+      const y = Math.round(Y(k.c)) + 0.5
+      g.save()
+      g.strokeStyle = rgba(col, 0.75)
+      g.shadowColor = col
+      g.shadowBlur = 8
+      g.setLineDash([2, 4])
+      g.beginPath()
+      g.moveTo(0, y)
+      g.lineTo(plotW, y)
+      g.stroke()
+      g.restore()
+    }
+
     // series, lines, hlines, markers
     for (const a of anns) {
       if (a.type === 'series') {
@@ -297,14 +330,17 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       ]
       for (const [p, color, name] of rows) {
         const y = Math.round(Y(p)) + 0.5
-        g.strokeStyle = rgba(color, 0.85)
-        g.lineWidth = 1.2
+        g.strokeStyle = rgba(color, 0.95)
+        g.lineWidth = 1.4
+        g.shadowColor = color
+        g.shadowBlur = 10
         g.setLineDash([7, 4])
         g.beginPath()
         g.moveTo(0, y)
         g.lineTo(plotW, y)
         g.stroke()
         g.setLineDash([])
+        g.shadowBlur = 0
         g.fillStyle = color
         g.textAlign = 'right'
         g.textBaseline = 'bottom'
@@ -323,7 +359,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       if (t.y < PAD_T - 4 || t.y > PAD_T + plotH + 4) continue
       g.fillStyle = t.color
       g.fillRect(plotW + 1, t.y - 9, AXIS_W - 2, 18)
-      g.fillStyle = '#0b0e14'
+      g.fillStyle = '#04060c'
       label(g, t.text, plotW + 7, t.y + 0.5)
     }
 
@@ -342,7 +378,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.stroke()
       g.setLineDash([])
       if (sp) {
-        g.fillStyle = '#2a3242'
+        g.fillStyle = '#1c2540'
         g.fillRect(plotW + 1, cr.y - 9, AXIS_W - 2, 18)
         g.fillStyle = C.text
         g.fillText(fmtPrice(hi - ((cr.y - PAD_T) / plotH) * (hi - lo)), plotW + 7, cr.y + 0.5)
@@ -380,12 +416,13 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   useEffect(() => {
     schedule()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, annotations, setup, hasTime, showPrices, tf])
+  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark])
 
   useEffect(() => {
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
+    font.current = getComputedStyle(wrap).fontFamily || font.current
     const ro = new ResizeObserver(schedule)
     ro.observe(wrap)
     const clamp = (from: number, to: number) => {

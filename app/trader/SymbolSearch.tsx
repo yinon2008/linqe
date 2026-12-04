@@ -58,12 +58,12 @@ export default function SymbolSearch({ value, onPick }: { value: string; onPick:
             ;(e.target as HTMLInputElement).blur()
           }
         }}
-        className="w-[150px] rounded-lg border border-[#232b3a] bg-[#0b0e14] px-3 py-2 text-[14px] font-semibold uppercase tracking-wide text-[#e6e9ef] outline-none placeholder:font-normal placeholder:normal-case placeholder:text-[#4b5568] focus:border-[#5aa9ff]"
+        className="field mono w-[150px] px-3 py-2 text-[14px] font-bold uppercase tracking-wide placeholder:font-normal placeholder:normal-case placeholder:text-[var(--mute)]"
       />
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-[300px] overflow-hidden rounded-lg border border-[#232b3a] bg-[#131822] shadow-2xl shadow-black/60">
+        <div className="absolute left-0 top-full z-50 mt-1 w-[300px] overflow-hidden pop rounded-xl border border-[var(--line-strong)] bg-[#0a0e18] shadow-2xl shadow-black/70">
           {results.length === 0 ? (
-            <div className="px-3 py-3 text-right text-[13px] text-[#8a93a6]" dir="rtl">
+            <div className="px-3 py-3 text-right text-[13px] text-[var(--dim)]" dir="rtl">
               הסימול לא ברשימה. נתמכות מניות S&amp;P 500 ו-NASDAQ-100, וגם SPY, QQQ, ES, NQ.
             </div>
           ) : (
@@ -75,13 +75,13 @@ export default function SymbolSearch({ value, onPick }: { value: string; onPick:
                   pick(r)
                 }}
                 onMouseEnter={() => setHi(i)}
-                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left ${i === hi ? 'bg-[#1c2330]' : ''}`}
+                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left ${i === hi ? 'bg-[rgba(34,227,255,0.1)]' : ''}`}
               >
-                <span className="w-16 shrink-0 text-[13px] font-bold text-[#e6e9ef]">{r.symbol}</span>
-                <span className="flex-1 truncate text-[12px] text-[#aeb6c6]" dir="auto">
+                <span className="w-16 shrink-0 mono text-[13px] font-bold text-[var(--text)]">{r.symbol}</span>
+                <span className="flex-1 truncate text-[12px] text-[var(--dim)]" dir="auto">
                   {r.name === r.symbol ? '' : r.name}
                 </span>
-                <span className="shrink-0 text-[11px] text-[#6b7487]">{KIND[r.kind]}</span>
+                <span className="shrink-0 text-[11px] text-[var(--mute)]">{KIND[r.kind]}</span>
               </button>
             ))
           )}

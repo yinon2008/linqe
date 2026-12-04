@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
+import { SiteFooter, SiteHeader } from "@/components/layout/SiteChrome";
 import { ToastProvider } from "@/components/ui/Toast";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -36,9 +35,9 @@ export default function RootLayout({
     <html lang="en" className={inter.variable}>
       <body className="min-h-screen bg-black text-white">
         <ToastProvider>
-          <Navbar />
+          <SiteHeader />
           <main>{children}</main>
-          <Footer />
+          <SiteFooter />
         </ToastProvider>
       </body>
     </html>

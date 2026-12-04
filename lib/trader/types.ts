@@ -67,10 +67,10 @@ export type Strategy = {
 }
 
 export const COLORS = {
-  up: '#2dd4a7',
-  down: '#f0556a',
-  blue: '#5aa9ff',
-  amber: '#f5b74a',
-  violet: '#a78bfa',
-  gray: '#8a93a6',
+  up: '#19f5a5',
+  down: '#ff4d6d',
+  blue: '#22e3ff',
+  amber: '#ffc24a',
+  violet: '#9d7bff',
+  gray: '#8f9bb8',
 }
