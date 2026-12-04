@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseYahooChart, yahooParams, htfOf, clampExtendedWicks, closedOnly } from './yahoo.ts'
-import { findInstrument, searchInstruments, INSTRUMENTS } from './symbols.ts'
+import { findInstrument, searchInstruments, resolveInstrument, parseYahooSearch, INSTRUMENTS } from './symbols.ts'
 
 test('parseYahooChart drops rows with nulls and keeps order', () => {
   const json = {
@@ -73,4 +73,32 @@ test('instrument lookup', () => {
   assert.equal(searchInstruments('NV')[0].symbol, 'NVDA')
   assert.equal(new Set(INSTRUMENTS.map((i) => i.symbol)).size, INSTRUMENTS.length)
   assert.ok(INSTRUMENTS.length > 500)
+})
+
+test('resolveInstrument: any US-shaped ticker, built-in list first', () => {
+  assert.equal(resolveInstrument('nq')?.kind, 'future')
+  const ant = resolveInstrument('ant', 'Anthropic, PBC')
+  assert.deepEqual(ant, { symbol: 'ANT', name: 'Anthropic, PBC', kind: 'stock', yahoo: 'ANT' })
+  assert.equal(resolveInstrument('BF.B')?.yahoo, 'BF-B')
+  assert.equal(resolveInstrument('ANUU', undefined, 'etf')?.kind, 'etf')
+  for (const bad of ['', 'TEVA.TA', 'TOOLONGX', 'BTC-USD', 'A B', '../x', '^GSPC1']) assert.equal(resolveInstrument(bad), undefined, bad)
+})
+
+test('parseYahooSearch: US stocks and ETFs only', () => {
+  const json = {
+    quotes: [
+      { symbol: 'ANT', exchange: 'NMS', quoteType: 'EQUITY', longname: 'Anthropic, PBC' },
+      { symbol: 'ANUU', exchange: 'BTS', quoteType: 'ETF', longname: 'Leverage Shares 2X Long Anthropic Daily ETF' },
+      { symbol: 'ANTO', exchange: 'NGM', quoteType: 'EQUITY', longname: 'Direxion Daily Anthropic Bull 2X ETF' },
+      { symbol: 'ANT.L', exchange: 'LSE', quoteType: 'EQUITY', longname: 'London listing' },
+      { symbol: 'ANT-USD', exchange: 'CCC', quoteType: 'CRYPTOCURRENCY' },
+      { symbol: 'ANT', exchange: 'NMS', quoteType: 'EQUITY', longname: 'duplicate' },
+      null,
+    ],
+  }
+  const r = parseYahooSearch(json)
+  assert.deepEqual(r.map((i) => `${i.symbol}:${i.kind}`), ['ANT:stock', 'ANUU:etf', 'ANTO:etf'])
+  assert.equal(r[0].name, 'Anthropic, PBC')
+  assert.deepEqual(parseYahooSearch(null), [])
+  assert.deepEqual(parseYahooSearch({ quotes: 'x' }), [])
 })

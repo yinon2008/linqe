@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { findInstrument } from '@/lib/trader/symbols'
+import { resolveInstrument } from '@/lib/trader/symbols'
 import { clampExtendedWicks, closedOnly, formingCandle, htfOf, isTimeframe, parseYahooChart, parseYahooLive, yahooParams } from '@/lib/trader/yahoo'
 import type { Live } from '@/lib/trader/yahoo'
 import { isRth } from '@/lib/trader/time'
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 
 // short cache: the page polls every few seconds, and many viewers share one upstream request
 const CACHE_MS = 8_000
-type Loaded = { candles: Candle[]; live: Live | null; forming: Candle | null }
+type Loaded = { candles: Candle[]; live: Live | null; forming: Candle | null; name: string | null }
 const cache = new Map<string, { at: number; data: Loaded }>()
 
 async function load(yahoo: string, tf: Timeframe, prePost: boolean): Promise<Loaded> {
@@ -36,16 +36,19 @@ async function load(yahoo: string, tf: Timeframe, prePost: boolean): Promise<Loa
   const live = parseYahooLive(json)
   const candles = prePost && tf !== '1d' ? clampExtendedWicks(raw, isRth) : raw
   if (cache.size > 200) cache.clear()
-  const data = { candles, live, forming: formingCandle(parsed, raw.length, tf, now, live) }
+  const meta = (json as { chart?: { result?: { meta?: { longName?: unknown; shortName?: unknown } }[] } } | null)?.chart?.result?.[0]?.meta
+  const name = typeof meta?.longName === 'string' ? meta.longName : typeof meta?.shortName === 'string' ? meta.shortName : null
+  const data = { candles, live, forming: formingCandle(parsed, raw.length, tf, now, live), name }
   cache.set(key, { at: Date.now(), data })
   return data
 }
 
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams
-  const inst = findInstrument(sp.get('symbol') ?? '')
+  const found = resolveInstrument(sp.get('symbol') ?? '', undefined, sp.get('kind') ?? undefined)
   const tf = sp.get('tf') ?? ''
-  if (!inst) return NextResponse.json({ error: 'הסימול לא ברשימה. נתמכים: מניות S&P 500 ו-NASDAQ-100, SPY, QQQ, ES, NQ.' }, { status: 400 })
+  if (!found) return NextResponse.json({ error: 'הסימול לא תקין. הקלד סימול של מניה או ETF שנסחרים בארה״ב.' }, { status: 400 })
+  let inst = found
   if (!isTimeframe(tf)) return NextResponse.json({ error: 'טיימפריים לא נתמך.' }, { status: 400 })
   try {
     const prePost = inst.kind === 'stock' || inst.kind === 'etf'
@@ -55,7 +58,8 @@ export async function GET(req: Request) {
       higher ? load(inst.yahoo, higher, false).then((x) => x.candles).catch(() => null) : Promise.resolve(null),
     ])
     const { candles, live, forming } = main
-    if (candles.length === 0) return NextResponse.json({ error: 'לא התקבלו נתונים לסימול הזה.' }, { status: 502 })
+    if (candles.length === 0) return NextResponse.json({ error: 'לא התקבלו נתונים לסימול הזה. ודא שזו מניה שנסחרת בארה״ב.' }, { status: 502 })
+    if (inst.name === inst.symbol && main.name) inst = { ...inst, name: main.name }
     return NextResponse.json({ instrument: inst, tf, candles, htf, live, forming, fetchedAt: Date.now() })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'שגיאה במשיכת הנתונים.' }, { status: 502 })

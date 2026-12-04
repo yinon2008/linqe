@@ -66,3 +66,37 @@ export function searchInstruments(q: string, limit = 8): Instrument[] {
   const rank = (i: Instrument) => (i.symbol === s ? 0 : i.name !== i.symbol ? 1 : 2)
   return [...starts.sort((a, b) => rank(a) - rank(b) || a.symbol.length - b.symbol.length), ...names].slice(0, limit)
 }
+
+/**
+ * Any US-listed ticker, including ones outside the built-in list (new listings, small caps).
+ * Only the shape is checked here; the data source confirms the ticker exists when candles are fetched.
+ */
+export function resolveInstrument(symbol: string, name?: string, kind?: string): Instrument | undefined {
+  const known = findInstrument(symbol)
+  if (known) return known
+  const s = symbol.trim().toUpperCase()
+  if (!/^[A-Z]{1,5}([.-][A-Z])?$/.test(s)) return undefined
+  return { symbol: s, name: name && name.trim() ? name.trim().slice(0, 80) : s, kind: kind === 'etf' ? 'etf' : 'stock', yahoo: s.replace('.', '-') }
+}
+
+// NASDAQ (three tiers), NYSE, NYSE American, NYSE Arca, Cboe BZX
+const US_EXCHANGES = ['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS']
+
+/** Stocks and ETFs on US exchanges from a Yahoo search response, in Yahoo's relevance order. */
+export function parseYahooSearch(json: unknown, limit = 8): Instrument[] {
+  const quotes = (json as { quotes?: unknown } | null)?.quotes
+  if (!Array.isArray(quotes)) return []
+  const out: Instrument[] = []
+  for (const raw of quotes) {
+    const q = raw as { symbol?: unknown; exchange?: unknown; quoteType?: unknown; shortname?: unknown; longname?: unknown }
+    if (!q || typeof q.symbol !== 'string' || typeof q.exchange !== 'string' || US_EXCHANGES.indexOf(q.exchange) < 0) continue
+    if (q.quoteType !== 'EQUITY' && q.quoteType !== 'ETF') continue
+    const name = typeof q.longname === 'string' ? q.longname : typeof q.shortname === 'string' ? q.shortname : ''
+    // leveraged and inverse funds are often tagged EQUITY; the name tells them apart
+    const etf = q.quoteType === 'ETF' || /\bETF\b|\b[23]x\b|ultra|daily/i.test(name)
+    const inst = resolveInstrument(q.symbol, name, etf ? 'etf' : 'stock')
+    if (inst && !out.some((o) => o.symbol === inst.symbol)) out.push(inst)
+    if (out.length >= limit) break
+  }
+  return out
+}

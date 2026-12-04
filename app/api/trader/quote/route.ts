@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { findInstrument } from '@/lib/trader/symbols'
+import { resolveInstrument } from '@/lib/trader/symbols'
 import { parseYahooLast } from '@/lib/trader/yahoo'
 import type { Live } from '@/lib/trader/yahoo'
 
@@ -10,8 +10,8 @@ const CACHE_MS = 1_500
 const cache = new Map<string, { at: number; live: Live | null }>()
 
 export async function GET(req: Request) {
-  const inst = findInstrument(new URL(req.url).searchParams.get('symbol') ?? '')
-  if (!inst) return NextResponse.json({ error: 'הסימול לא ברשימה.' }, { status: 400 })
+  const inst = resolveInstrument(new URL(req.url).searchParams.get('symbol') ?? '')
+  if (!inst) return NextResponse.json({ error: 'הסימול לא תקין.' }, { status: 400 })
   const hit = cache.get(inst.yahoo)
   if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json({ live: hit.live, fetchedAt: hit.at })
   try {

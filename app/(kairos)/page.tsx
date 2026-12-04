@@ -5,7 +5,7 @@ import type { Analysis, Candle, Ctx, Instrument, Timeframe } from '@/lib/trader/
 import { TIMEFRAMES } from '@/lib/trader/types'
 import { confluence } from '@/lib/trader/strategies/index'
 import { marketPulse, overall } from '@/lib/trader/insight'
-import { findInstrument } from '@/lib/trader/symbols'
+import { findInstrument, resolveInstrument } from '@/lib/trader/symbols'
 import { nyParts } from '@/lib/trader/time'
 import Chart from './Chart'
 import Panel from './Panel'
@@ -132,6 +132,7 @@ export default function TraderPage() {
   const [learn, setLearn] = useState<string | null>(null)
   const [tick, setTick] = useState<{ symbol: string; price: number; t: number } | null>(null)
   const [forming, setForming] = useState<Candle | null>(null)
+  const formingKey = useRef('')
   const [positions, setPositions] = useState<Record<string, Position>>({})
   const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([])
   const [journal, setJournal] = useState<JournalEntry[]>([])
@@ -145,9 +146,9 @@ export default function TraderPage() {
       if (!localStorage.getItem(SEEN)) setWelcome(true)
       const raw = localStorage.getItem(STORE)
       if (raw) {
-        const s = JSON.parse(raw) as Partial<Settings & { symbol: string; tf: Timeframe; strategyId: string; simple: boolean }>
+        const s = JSON.parse(raw) as Partial<Settings & { symbol: string; name: string; kind: string; tf: Timeframe; strategyId: string; simple: boolean }>
         if (typeof s.account === 'number' && typeof s.riskPct === 'number') setSettings({ account: s.account, riskPct: s.riskPct })
-        const inst = s.symbol ? findInstrument(s.symbol) : undefined
+        const inst = s.symbol ? resolveInstrument(s.symbol, s.name, s.kind) : undefined
         if (inst) setInstrument(inst)
         if (s.tf && TIMEFRAMES.includes(s.tf)) setTf(s.tf)
         if (typeof s.strategyId === 'string') setStrategyId(s.strategyId === 'all' ? 'auto' : s.strategyId)
@@ -167,7 +168,7 @@ export default function TraderPage() {
   useEffect(() => {
     if (!loaded) return // do not overwrite saved settings with defaults before they are read
     try {
-      localStorage.setItem(STORE, JSON.stringify({ ...settings, symbol: instrument.symbol, tf, strategyId, simple }))
+      localStorage.setItem(STORE, JSON.stringify({ ...settings, symbol: instrument.symbol, name: instrument.name, kind: instrument.kind, tf, strategyId, simple }))
     } catch {
       /* storage unavailable */
     }
@@ -189,7 +190,7 @@ export default function TraderPage() {
       setError('')
     }
     try {
-      const res = await fetch(`/api/trader/candles?symbol=${encodeURIComponent(inst.symbol)}&tf=${frame}`)
+      const res = await fetch(`/api/trader/candles?symbol=${encodeURIComponent(inst.symbol)}&tf=${frame}&kind=${inst.kind}`)
       const json = await res.json()
       if (id !== reqId.current) return
       if (!res.ok) throw new Error(json?.error || 'שגיאה במשיכת הנתונים.')
@@ -313,7 +314,12 @@ export default function TraderPage() {
   // the forming candle: the server's copy, moved by every live trade in between
   useEffect(() => {
     if (!data || image || !last) return setForming(null)
-    setForming((prev) => {
+    // a forming candle built for another symbol or timeframe must never leak into this one
+    const key = `${data.instrument.symbol}|${data.tf}`
+    const fresh = formingKey.current !== key
+    formingKey.current = key
+    setForming((old) => {
+      const prev = fresh ? null : old
       const f = data.forming && data.forming.t > last.t ? data.forming : null
       if (!f) return prev && prev.t > last.t ? prev : null
       if (prev && prev.t === f.t) return { ...f, h: Math.max(f.h, prev.h), l: Math.min(f.l, prev.l), c: prev.c }
@@ -322,6 +328,7 @@ export default function TraderPage() {
   }, [data, image, last])
   useEffect(() => {
     if (!data || image || !last || !tick || tick.symbol !== data.instrument.symbol) return
+    if (formingKey.current !== `${data.instrument.symbol}|${data.tf}`) return
     setForming((prev) => {
       const next = tickCandle(prev, last.t, data.tf, tick)
       // a candle just closed: fetch it right away so the analysis sees it
