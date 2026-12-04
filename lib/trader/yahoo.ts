@@ -95,3 +95,14 @@ export function parseYahooChart(json: unknown): Candle[] {
   }
   return out
 }
+
+export type Live = { price: number; t: number }
+
+/** The latest traded price from the same chart response (regular session), or null when absent. */
+export function parseYahooLive(json: unknown): Live | null {
+  const meta = (json as { chart?: { result?: { meta?: { regularMarketPrice?: unknown; regularMarketTime?: unknown } }[] | null } } | null)?.chart?.result?.[0]?.meta
+  const price = meta?.regularMarketPrice
+  const t = meta?.regularMarketTime
+  if (typeof price !== 'number' || typeof t !== 'number' || !(price > 0) || !Number.isFinite(price) || !(t > 0)) return null
+  return { price, t }
+}

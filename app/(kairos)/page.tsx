@@ -14,8 +14,11 @@ import SymbolSearch from './SymbolSearch'
 import ScreenshotImport from './ScreenshotImport'
 import type { ImportResult } from './ScreenshotImport'
 import { Glossary, Radar, Welcome } from './Overlays'
+import { Budget } from './Budget'
 
-type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; fetchedAt: number }
+type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Candle[] | null; live: { price: number; t: number } | null; fetchedAt: number }
+
+const sameSeries = (a: Candle[] | null, b: Candle[] | null) => a === b || (!!a && !!b && a.length === b.length && a[a.length - 1]?.t === b[b.length - 1]?.t && a[a.length - 1]?.c === b[b.length - 1]?.c)
 
 const TF_LABEL: Record<Timeframe, string> = { '1m': '1 דק׳', '5m': '5 דק׳', '15m': '15 דק׳', '1h': 'שעה', '1d': 'יומי' }
 const STORE = 'trader.settings'
@@ -111,6 +114,7 @@ export default function TraderPage() {
   const [pasted, setPasted] = useState<File | null>(null)
   const [glossary, setGlossary] = useState<{ focus: string | null } | null>(null)
   const [radar, setRadar] = useState(false)
+  const [budget, setBudget] = useState(false)
   const [welcome, setWelcome] = useState(false)
   const reqId = useRef(0)
   const [loaded, setLoaded] = useState(false)
@@ -163,7 +167,13 @@ export default function TraderPage() {
       const json = await res.json()
       if (id !== reqId.current) return
       if (!res.ok) throw new Error(json?.error || 'שגיאה במשיכת הנתונים.')
-      setData(json as Data)
+      const next = json as Data
+      // keep the same candle arrays when nothing new closed, so the analysis is not recomputed on every poll
+      setData((prev) =>
+        prev && prev.instrument.symbol === next.instrument.symbol && prev.tf === next.tf && sameSeries(prev.candles, next.candles)
+          ? { ...next, candles: prev.candles, htf: sameSeries(prev.htf, next.htf) ? prev.htf : next.htf }
+          : next,
+      )
       setError('')
     } catch (e) {
       if (id !== reqId.current) return
@@ -180,12 +190,12 @@ export default function TraderPage() {
     fetchData(instrument, tf, false)
   }, [instrument, tf, fetchData])
 
-  // auto refresh once a minute (the server caches for 30 s, and only closed candles come back)
+  // poll every 10 s for the live price and newly closed candles
   useEffect(() => {
     if (image) return
     const timer = setInterval(() => {
       if (!document.hidden) fetchData(instrument, tf, true)
-    }, 60_000)
+    }, 10_000)
     return () => clearInterval(timer)
   }, [image, instrument, tf, fetchData])
 
@@ -232,7 +242,21 @@ export default function TraderPage() {
     const p = nyParts(last.t)
     return `${p.date.slice(8, 10)}/${p.date.slice(5, 7)} ${String(Math.floor(p.minutes / 60)).padStart(2, '0')}:${String(p.minutes % 60).padStart(2, '0')}`
   }, [last])
-  const change = useMemo(() => (data && !image ? dayChange(data.candles, data.tf) : null), [data, image])
+  const closeChange = useMemo(() => (data && !image ? dayChange(data.candles, data.tf) : null), [data, image])
+  // the live trade is used when it is newer than the last closed candle
+  const live = data && !image && last && data.live && data.live.t >= last.t ? data.live : null
+  const price = live ? live.price : last?.c
+  const change = closeChange != null && last && price != null ? (price / last.c) * (1 + closeChange) - 1 : closeChange
+  // a setup is read from the last closed candle; the live price may already have left it behind
+  const voided = useMemo(() => {
+    const st = shown?.status === 'setup' ? shown.setup : null
+    if (!live || !st) return ''
+    const sign = st.dir === 'long' ? 1 : -1
+    if (sign * (live.price - st.stop) <= 0) return 'המחיר החי כבר עבר את הסטופ — הסטאפ הזה כבר לא בתוקף.'
+    if (sign * (live.price - st.targets[0]) >= 0) return 'המחיר החי כבר הגיע ליעד הראשון — מאוחר מדי להיכנס לסטאפ הזה.'
+    return ''
+  }, [live, shown])
+  const liveClock = live ? new Date(live.t * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''
   const openTerm = useCallback((term: string) => setGlossary({ focus: term }), [])
 
   const stats = data && !image ? dayStats(data.candles, data.tf) : null
@@ -251,6 +275,11 @@ export default function TraderPage() {
           </button>
         </div>
         <div className="mr-auto flex flex-wrap items-center gap-2">
+          {!image && (
+            <button onClick={() => setBudget(true)} className="btn px-4 py-2 text-[13px] font-medium" title="מניות מתאימות לתקציב ולזמן שלך, עם תוצאות עבר">
+              תכנון לפי תקציב
+            </button>
+          )}
           {!image && (
             <button onClick={() => setRadar(true)} className="btn px-4 py-2 text-[13px] font-medium" title="סריקת נכסים פופולריים בכל השיטות">
               רדאר שוק
@@ -297,7 +326,7 @@ export default function TraderPage() {
                 <div className="mt-3 flex items-baseline gap-3" dir="ltr" style={{ justifyContent: 'flex-end' }}>
                   {last ? (
                     <>
-                      <span className="mono text-[40px] font-medium leading-none tracking-tight sm:text-[46px]">{px2(last.c)}</span>
+                      <span className="mono text-[40px] font-medium leading-none tracking-tight sm:text-[46px]">{px2(price ?? last.c)}</span>
                       <span className="text-[12px] text-[var(--mute)]">USD</span>
                       {change != null && (
                         <span className="mono text-[14px] font-medium" style={{ color: change >= 0 ? 'var(--up)' : 'var(--down)' }} title="שינוי מול הסגירה הקודמת">
@@ -309,6 +338,22 @@ export default function TraderPage() {
                     <span className="shimmer h-[44px] w-[200px] rounded-xl" />
                   )}
                 </div>
+                {voided && (
+                  <p className="mt-2 rounded-xl px-3 py-1.5 text-[12.5px] font-medium" style={{ color: 'var(--amber)', border: '1px solid var(--amber)' }}>
+                    {voided}
+                  </p>
+                )}
+                {last && (
+                  <p className="mt-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-[var(--mute)]" dir="rtl">
+                    {live ? (
+                      <>
+                        <span className="live" /> מחיר חי · עסקה אחרונה ב-<span className="mono" dir="ltr">{liveClock}</span>
+                      </>
+                    ) : (
+                      <>מחיר סגירת הנר האחרון</>
+                    )}
+                  </p>
+                )}
               </div>
             )}
             {!image && (
@@ -399,7 +444,7 @@ export default function TraderPage() {
               <>
                 <span className={loading ? 'live opacity-40' : 'live'} />
                 <span className="truncate">
-                  {loading ? 'מעדכן…' : `נר אחרון ${updated} (שעון ניו יורק)`} · נתונים מ-Yahoo, עשויים להתעכב עד 15 דק׳ · רק נרות סגורים
+                  {loading ? 'מעדכן…' : `נר אחרון ${updated} (שעון ניו יורק)`} · מחיר ונרות מ-Yahoo, מתעדכן כל 10 שניות · הניתוח על נרות סגורים בלבד
                 </span>
               </>
             )}
@@ -433,6 +478,16 @@ export default function TraderPage() {
             setImage(r)
             setImportOpen(false)
           }}
+        />
+      )}
+      {budget && (
+        <Budget
+          onOpen={(inst, frame, strategy) => {
+            setInstrument(inst)
+            setTf(frame)
+            setStrategyId(strategy)
+          }}
+          onClose={() => setBudget(false)}
         />
       )}
       {radar && <Radar tf={tf} tfLabel={TF_LABEL[tf]} onPick={setInstrument} onClose={() => setRadar(false)} />}

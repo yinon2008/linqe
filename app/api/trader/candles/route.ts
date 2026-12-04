@@ -1,18 +1,21 @@
 import { NextResponse } from 'next/server'
 import { findInstrument } from '@/lib/trader/symbols'
-import { clampExtendedWicks, closedOnly, htfOf, isTimeframe, parseYahooChart, yahooParams } from '@/lib/trader/yahoo'
+import { clampExtendedWicks, closedOnly, htfOf, isTimeframe, parseYahooChart, parseYahooLive, yahooParams } from '@/lib/trader/yahoo'
+import type { Live } from '@/lib/trader/yahoo'
 import { isRth } from '@/lib/trader/time'
 import type { Candle, Timeframe } from '@/lib/trader/types'
 
 export const dynamic = 'force-dynamic'
 
-const CACHE_MS = 30_000
-const cache = new Map<string, { at: number; candles: Candle[] }>()
+// short cache: the page polls every few seconds, and many viewers share one upstream request
+const CACHE_MS = 8_000
+type Loaded = { candles: Candle[]; live: Live | null }
+const cache = new Map<string, { at: number; data: Loaded }>()
 
-async function load(yahoo: string, tf: Timeframe, prePost: boolean): Promise<Candle[]> {
+async function load(yahoo: string, tf: Timeframe, prePost: boolean): Promise<Loaded> {
   const key = `${yahoo}|${tf}|${prePost}`
   const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.candles
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data
   const { interval, range } = yahooParams(tf)
   const url =
     `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahoo)}` +
@@ -30,8 +33,9 @@ async function load(yahoo: string, tf: Timeframe, prePost: boolean): Promise<Can
   const raw = closedOnly(parseYahooChart(json), tf, Date.now() / 1000)
   const candles = prePost && tf !== '1d' ? clampExtendedWicks(raw, isRth) : raw
   if (cache.size > 200) cache.clear()
-  cache.set(key, { at: Date.now(), candles })
-  return candles
+  const data = { candles, live: parseYahooLive(json) }
+  cache.set(key, { at: Date.now(), data })
+  return data
 }
 
 export async function GET(req: Request) {
@@ -43,9 +47,13 @@ export async function GET(req: Request) {
   try {
     const prePost = inst.kind === 'stock' || inst.kind === 'etf'
     const higher = htfOf(tf)
-    const [candles, htf] = await Promise.all([load(inst.yahoo, tf, prePost), higher ? load(inst.yahoo, higher, false).catch(() => null) : Promise.resolve(null)])
+    const [main, htf] = await Promise.all([
+      load(inst.yahoo, tf, prePost),
+      higher ? load(inst.yahoo, higher, false).then((x) => x.candles).catch(() => null) : Promise.resolve(null),
+    ])
+    const { candles, live } = main
     if (candles.length === 0) return NextResponse.json({ error: 'לא התקבלו נתונים לסימול הזה.' }, { status: 502 })
-    return NextResponse.json({ instrument: inst, tf, candles, htf, fetchedAt: Date.now() })
+    return NextResponse.json({ instrument: inst, tf, candles, htf, live, fetchedAt: Date.now() })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'שגיאה במשיכת הנתונים.' }, { status: 502 })
   }
