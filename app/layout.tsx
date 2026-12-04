@@ -1,45 +1,24 @@
-import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
-import "./globals.css";
-import { SiteFooter, SiteHeader } from "@/components/layout/SiteChrome";
-import { ToastProvider } from "@/components/ui/Toast";
+import type { Metadata, Viewport } from 'next'
+import type { ReactNode } from 'react'
+import './globals.css'
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-geist-sans" });
-
-export const viewport: Viewport = {
-  themeColor: "#000000",
-};
+const TITLE = 'KAIROS — מנתח גרפים למסחר יומי'
+const DESCRIPTION = 'מערכת ניתוח גרפים לפי חוקים קבועים, בלי AI: מה קורה עכשיו בגרף, מה התוכנית ומה הסיכון — בשפה פשוטה.'
 
 export const metadata: Metadata = {
-  title: "Linqe — Bring your ideas to life",
-  description: "AI-powered project planning with cost estimation, task checklists, and one-click launch.",
-  metadataBase: new URL("https://linqe.app"),
-  openGraph: {
-    title: "Linqe — Bring your ideas to life",
-    description: "Describe what you want to build. Get a complete project plan, cost estimate, and launch checklist — powered by AI.",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Linqe — Bring your ideas to life",
-    description: "AI-powered project planning with cost estimation and one-click launch.",
-  },
-};
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: 'KAIROS',
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'KAIROS', type: 'website', locale: 'he_IL' },
+  twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
+}
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = { themeColor: '#04060c' }
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body className="min-h-screen bg-black text-white">
-        <ToastProvider>
-          <SiteHeader />
-          <main>{children}</main>
-          <SiteFooter />
-        </ToastProvider>
-      </body>
+    <html lang="he">
+      <body className="min-h-screen bg-[#04060c] text-white">{children}</body>
     </html>
-  );
+  )
 }

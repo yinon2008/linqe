@@ -1,10 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: {
-    serverActions: {
-      allowedOrigins: ["localhost:3000", "*.vercel.app"],
-    },
+  async redirects() {
+    // the analyzer used to live under /trader; old links keep working
+    return [{ source: '/trader', destination: '/', permanent: false }]
   },
-};
+}
 
-export default nextConfig;
+export default nextConfig

@@ -69,7 +69,7 @@
 
 ## מבנה
 
-הכול תחת `app/trader/` ו-`lib/trader/`, מנותק משאר Linqe (בלי auth, בלי Supabase).
+הכול תחת `app/trader/` ו-`lib/trader/`, בלי auth ובלי בסיס נתונים.
 
 ### 1. נתונים לפי סימול
 - `app/api/trader/candles` — מקבל סימול + טיימפריים, מחזיר נרות OHLCV.

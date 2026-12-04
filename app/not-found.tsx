@@ -1,19 +1,13 @@
-import Link from "next/link";
+import Link from 'next/link'
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center text-center px-6">
-      <p className="text-[#333] text-8xl font-bold mb-6">404</p>
-      <h1 className="text-2xl font-semibold text-white mb-3">Page not found</h1>
-      <p className="text-[#555] mb-8 max-w-sm">
-        The page you&apos;re looking for doesn&apos;t exist or has been moved.
-      </p>
-      <Link
-        href="/"
-        className="px-6 py-3 rounded-full bg-white text-black text-sm font-medium hover:bg-gray-100 transition-colors"
-      >
-        Back to home
+    <div dir="rtl" lang="he" className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="text-[64px] font-black leading-none text-[#22e3ff]">404</p>
+      <p className="text-[16px] text-[#9aa6c2]">הדף הזה לא קיים.</p>
+      <Link href="/" className="rounded-xl bg-[#22e3ff] px-5 py-2.5 text-[14px] font-bold text-[#04060c]">
+        חזרה למנתח הגרפים
       </Link>
     </div>
-  );
+  )
 }

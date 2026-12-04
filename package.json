@@ -1,5 +1,5 @@
 {
-  "name": "linqe",
+  "name": "kairos",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,13 +10,9 @@
     "test:trader": "node --test \"lib/trader/**/*.test.ts\""
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.36.3",
-    "@supabase/ssr": "^0.5.2",
-    "@supabase/supabase-js": "^2.49.4",
     "next": "14.2.29",
     "react": "^18",
-    "react-dom": "^18",
-    "stripe": "^17.7.0"
+    "react-dom": "^18"
   },
   "devDependencies": {
     "@types/node": "^20",
