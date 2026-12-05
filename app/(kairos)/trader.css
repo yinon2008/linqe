@@ -1,52 +1,52 @@
-/* KAIROS theme: neutral charcoal, one acid-lime accent, large soft cards. Scoped under .kx. */
+/* KAIROS theme: a dense trading terminal. Cool graphite surfaces, hairline borders, square corners,
+   one blue accent for controls; green and red are reserved for price direction. Scoped under .kx. */
 .kx {
-  --bg: #0b0b0d;
-  --card: #151517;
-  --card-2: #1c1c1f;
+  --bg: #0a0c10;
+  --card: #11141a;
+  --card-2: #191d25;
   --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --text: #f4f4f5;
-  --dim: #a1a1aa;
-  --mute: #6b6b74;
-  --accent: #d9f24f;
-  --accent-ink: #0b0b0d;
-  --up: #c5ee4f;
-  --down: #ff8f85;
-  --amber: #f2c46d;
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --text: #e6e8ec;
+  --dim: #9ba1ad;
+  --mute: #646b78;
+  --accent: #3d7fff;
+  --accent-ink: #ffffff;
+  --up: #1fb893;
+  --down: #f0525a;
+  --amber: #e5a53a;
   /* legacy aliases used across the components */
   --cyan: var(--accent);
-  --violet: #d4d4d8;
+  --violet: #c9cdd6;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-latin), var(--font-heebo), system-ui, sans-serif;
-  letter-spacing: -0.005em;
+  font-feature-settings: 'cv11', 'ss01';
 }
 .kx .mono {
   font-family: var(--font-latin), var(--font-heebo), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-feature-settings: 'tnum', 'cv11';
 }
 
-/* backdrop: flat charcoal with a very soft vignette, nothing animated */
 .kx-bg {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 80% at 50% -20%, #17171a 0%, var(--bg) 60%);
+  background: var(--bg);
 }
 
 .kx .glass {
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
 }
 .kx .card {
   position: relative;
-  border-radius: 22px;
+  border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--card);
 }
 .kx .card-2 {
-  border-radius: 16px;
+  border-radius: 4px;
   background: var(--card-2);
 }
 .kx .card-glow::before {
@@ -54,87 +54,131 @@
 }
 .kx .brand {
   color: var(--text);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.18em;
+  font-weight: 600;
 }
 
 .kx .btn {
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--line-strong);
-  background: transparent;
+  background: var(--card);
   color: var(--text);
-  transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.1s;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
 .kx .btn:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.28);
-}
-.kx .btn:active {
-  transform: translateY(1px);
+  background: var(--card-2);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 .kx .btn-primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 .kx .btn-primary:hover {
-  background: #e6fa6a;
-  border-color: #e6fa6a;
+  background: #5a92ff;
+  border-color: #5a92ff;
 }
 .kx .btn-ink {
-  border-color: #0b0b0d;
-  background: #0b0b0d;
-  color: #f4f4f5;
+  border-color: var(--line-strong);
+  background: var(--card-2);
+  color: var(--text);
   font-weight: 600;
 }
 .kx .btn-ink:hover {
-  background: #1c1c1f;
-  border-color: #1c1c1f;
+  background: #252a34;
 }
 .kx :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 .kx .field {
-  border-radius: 14px;
+  border-radius: 4px;
   border: 1px solid var(--line-strong);
-  background: transparent;
+  background: var(--bg);
   color: var(--text);
   outline: none;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.12s;
 }
 .kx .field:focus {
   border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.03);
 }
 
-/* segmented pills */
+/* segmented control */
 .kx .seg {
   display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
+  padding: 2px;
+  gap: 1px;
+  border-radius: 4px;
   background: var(--card-2);
 }
 .kx .seg > button {
-  border-radius: 999px;
-  padding: 6px 13px;
+  border-radius: 3px;
+  padding: 5px 11px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--dim);
-  transition: color 0.15s, background 0.15s;
+  transition: color 0.12s, background 0.12s;
   white-space: nowrap;
 }
 .kx .seg > button:hover {
   color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
 }
 .kx .seg > button[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 .kx .seg-quiet > button[aria-pressed='true'] {
-  background: #f4f4f5;
-  color: #0b0b0d;
+  background: #2c323e;
+  color: var(--text);
+}
+
+/* drawing tools docked to the chart's left edge */
+.kx .toolstrip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 40px;
+  flex-shrink: 0;
+  padding: 6px 0;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.kx .tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  color: var(--dim);
+  transition: color 0.12s, background 0.12s;
+}
+.kx .tool svg {
+  width: 19px;
+  height: 19px;
+}
+.kx .tool:hover {
+  color: var(--text);
+  background: var(--card-2);
+}
+.kx .tool-on,
+.kx .tool-on:hover {
+  color: var(--accent);
+  background: rgba(61, 127, 255, 0.14);
+}
+.kx .toolsep {
+  width: 22px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line-strong);
+  flex-shrink: 0;
 }
 
 .kx .live {
@@ -145,59 +189,33 @@
   flex-shrink: 0;
 }
 
+/* content appears in place: no entrance motion */
 .kx .rise {
-  animation: kx-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes kx-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  animation: none;
 }
 .kx .pop {
-  animation: kx-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  animation: kx-pop 0.12s ease-out both;
 }
 @keyframes kx-pop {
   from {
     opacity: 0;
-    transform: scale(0.97);
   }
 }
 .kx .ring-arc {
-  transition: stroke-dashoffset 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s;
+  transition: stroke-dashoffset 0.4s ease-out, stroke 0.2s;
 }
 .kx .needle {
-  transition: inset-inline-start 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: inset-inline-start 0.4s ease-out;
 }
 .kx .shimmer {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
-  background-size: 200% 100%;
-  animation: kx-shimmer 1.4s linear infinite;
-}
-@keyframes kx-shimmer {
-  to {
-    background-position: -200% 0;
-  }
+  background: var(--card);
+  border: 1px solid var(--line);
 }
 .kx .scan::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: kx-scan 1.6s ease-in-out infinite;
+  content: none;
 }
-@keyframes kx-scan {
-  50% {
-    top: calc(100% - 1px);
-  }
-}
-
-/* dotted texture, as a quiet surface detail */
 .kx .dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
-  background-size: 9px 9px;
+  background-image: none;
 }
 
 /* glossary term */
@@ -220,12 +238,13 @@
 }
 .kx .scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.14);
-  border-radius: 99px;
+  border-radius: 2px;
 }
 
 .kx .eyebrow {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--mute);
 }
 

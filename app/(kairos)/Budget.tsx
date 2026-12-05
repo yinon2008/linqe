@@ -53,7 +53,7 @@ function PickCard({ p, horizon, onOpen }: { p: Pick; horizon: Horizon; onOpen: (
         <span className="truncate text-[12.5px] text-[var(--mute)]" dir="auto">
           {p.inst.name !== p.inst.symbol ? p.inst.name : ''}
         </span>
-        <span className="mr-auto rounded-full px-2.5 py-1 text-[11.5px] font-semibold" style={{ color: t.color, border: `1px solid ${t.color}` }}>
+        <span className="mr-auto rounded-[3px] px-2.5 py-1 text-[11.5px] font-semibold" style={{ color: t.color, border: `1px solid ${t.color}` }}>
           {t.label}
         </span>
       </div>
@@ -248,7 +248,7 @@ export function Budget({ onOpen, onClose }: { onOpen: (inst: Instrument, tf: Tim
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--dim)]">
-            <input type="checkbox" checked={fractional} onChange={(e) => setFractional(e.target.checked)} className="h-4 w-4 accent-[#d9f24f]" />
+            <input type="checkbox" checked={fractional} onChange={(e) => setFractional(e.target.checked)} className="h-4 w-4 accent-[#3d7fff]" />
             הברוקר שלי מאפשר לקנות חלקי מניה
           </label>
           <button onClick={scan} disabled={!valid || scanning} className="btn btn-primary px-6 py-2.5 text-[14px] disabled:opacity-50">

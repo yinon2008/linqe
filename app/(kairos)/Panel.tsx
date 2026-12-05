@@ -158,32 +158,31 @@ function heroFor(strategyId: string, verdict: Verdict | null, shown: Analysis | 
 
 function Hero({ copy, shown, showPrices, onTerm }: { copy: HeroCopy; shown: Analysis | null; showPrices: boolean; onTerm: (t: string) => void }) {
   // a complete verdict fills the whole card with its colour; waiting states stay quiet
-  const fill = copy.color === UP ? 'var(--accent)' : copy.color === DOWN ? 'var(--down)' : copy.color === AMBER ? '#ececea' : null
-  const ink = fill ? '#0b0b0d' : 'var(--text)'
-  const soft = fill ? 'rgba(11,11,13,0.62)' : 'var(--dim)'
-  const su = fill && shown?.setup && showPrices ? shown.setup : null
+  const tone = copy.color === UP ? 'var(--up)' : copy.color === DOWN ? 'var(--down)' : copy.color === AMBER ? 'var(--amber)' : null
+  const soft = 'var(--dim)'
+  const su = tone && shown?.setup && showPrices ? shown.setup : null
   return (
-    <div className="rise overflow-hidden rounded-[22px] p-5" style={{ background: fill ?? 'var(--card)', color: ink, border: fill ? 'none' : '1px solid var(--line)' }}>
+    <div className="rise overflow-hidden rounded-md p-5" style={{ background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--line)', borderTop: tone ? `2px solid ${tone}` : '1px solid var(--line)' }}>
       <div className="flex items-center gap-4">
-        <Ring value={copy.score} color={fill ? '#0b0b0d' : 'var(--accent)'} caption="מוכנות" track={fill ? 'rgba(11,11,13,0.13)' : undefined} sub={soft} />
+        <Ring value={copy.score} color={tone ?? 'var(--accent)'} caption="מוכנות" sub={soft} />
         <div className="min-w-0">
           {copy.kicker && (
             <div className="mb-1.5 text-[12px] font-medium" style={{ color: soft }}>
               {copy.kicker}
             </div>
           )}
-          <h2 className="text-[24px] font-semibold leading-[1.15] tracking-tight">
+          <h2 className="text-[20px] font-semibold leading-[1.2]" style={{ color: tone ?? 'var(--text)' }}>
             <T onTerm={onTerm}>{copy.title}</T>
           </h2>
         </div>
       </div>
       {copy.body && (
-        <p className="mt-4 text-[13.5px] leading-relaxed" style={{ color: fill ? 'rgba(11,11,13,0.78)' : '#d4d4d8' }}>
+        <p className="mt-4 text-[13.5px] leading-relaxed" style={{ color: 'var(--dim)' }}>
           <T onTerm={onTerm}>{copy.body}</T>
         </p>
       )}
       {su && (
-        <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4" style={{ borderColor: 'rgba(11,11,13,0.14)' }}>
+        <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
           {[
             ['כניסה', su.entry],
             ['סטופ', su.stop],
@@ -219,9 +218,9 @@ function PulseMeter({ pulse, simple }: { pulse: Pulse; simple: boolean }) {
             {pulse.score}
           </span>
         </div>
-        <div dir="ltr" className="relative mx-2 h-2 rounded-full" style={{ background: 'linear-gradient(90deg, #ff8f85, #f2c46d 50%, #c5ee4f)' }}>
+        <div dir="ltr" className="relative mx-2 h-2 rounded-[3px]" style={{ background: 'linear-gradient(90deg, #f0525a, #e5a53a 50%, #1fb893)' }}>
           <span
-            className="needle absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#151517] bg-white"
+            className="needle absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-[3px] border-[3px] border-[#11141a] bg-white"
             style={{ insetInlineStart: `${pos}%` }}
           />
         </div>
@@ -237,7 +236,7 @@ function PulseMeter({ pulse, simple }: { pulse: Pulse; simple: boolean }) {
                 <span className="mt-[3px] text-[10px]" style={{ color: f.value > 0 ? UP : f.value < 0 ? DOWN : 'var(--mute)' }}>
                   {f.value > 0 ? '▲' : f.value < 0 ? '▼' : '■'}
                 </span>
-                <span className="text-[#d4d4d8]">
+                <span className="text-[#c9cdd6]">
                   {!simple && <span className="text-[var(--dim)]">{f.label}: </span>}
                   {f.text}
                 </span>
@@ -276,7 +275,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
       <div className="card overflow-hidden">
         {steps.map((r) => (
           <div key={r.tag} className="flex items-center gap-3 border-b border-[var(--line)] px-3.5 py-2.5 last:border-b-0">
-            <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: r.color }} />
+            <span className="h-8 w-1 shrink-0 rounded-[3px]" style={{ background: r.color }} />
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-bold" style={{ color: r.color }}>
                 <T onTerm={onTerm}>{r.tag}</T>
@@ -296,7 +295,7 @@ function Plan({ a, instrument, settings, onSettings, showPrices, simple, onTerm 
           <span>מה מסכנים</span>
           <span>מה אפשר להרוויח (יעד אחרון)</span>
         </div>
-        <div className="flex h-1.5 gap-1 overflow-hidden rounded-full">
+        <div className="flex h-1.5 gap-1 overflow-hidden rounded-[3px]">
           <span style={{ width: `${riskShare}%`, background: DOWN }} />
           <span className="flex-1" style={{ background: UP }} />
         </div>
@@ -376,7 +375,7 @@ function Checklist({ a, onTerm }: { a: Analysis; onTerm: (t: string) => void }) 
           return (
             <li key={i} className="flex items-start gap-3 px-3.5 py-2.5 text-[13px] leading-snug">
               <span
-                className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
+                className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-[11px] font-black"
                 style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}
               >
                 {c.met ? '✓' : c.required ? '✕' : '–'}
@@ -408,7 +407,7 @@ function Risks({ a, onTerm }: { a: Analysis; onTerm: (t: string) => void }) {
       ) : (
         <ul className="space-y-2">
           {a.risks.map((r, i) => (
-            <li key={i} className="flex items-start gap-2.5 rounded-xl border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3 py-2.5 text-[13px] leading-snug text-[#f2d9a0]">
+            <li key={i} className="flex items-start gap-2.5 rounded border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3 py-2.5 text-[13px] leading-snug text-[#e9c988]">
               <span className="shrink-0">⚠</span>
               <span>
                 <T onTerm={onTerm}>{r}</T>
@@ -437,8 +436,8 @@ function StatusPill({ r }: { r: Analysis | undefined }) {
   const v = readiness(r)
   return (
     <span className="flex shrink-0 items-center gap-1.5" title="כמה מתנאי החובה כבר מתקיימים">
-      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-[rgba(255,255,255,0.14)]">
-        <span className="block h-full rounded-full bg-[var(--cyan)]" style={{ width: `${Math.round((v / 69) * 100)}%`, opacity: 0.8 }} />
+      <span className="h-1.5 w-10 overflow-hidden rounded-[3px] bg-[rgba(255,255,255,0.14)]">
+        <span className="block h-full rounded-[3px] bg-[var(--cyan)]" style={{ width: `${Math.round((v / 69) * 100)}%`, opacity: 0.8 }} />
       </span>
     </span>
   )
@@ -463,11 +462,11 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
           onClick={() => onStrategy(s.id)}
           title={off ?? undefined}
           aria-pressed={active}
-          className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-right transition-colors ${
+          className={`flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-right transition-colors ${
             active ? 'border-[var(--line-strong)] bg-[var(--card-2)]' : 'border-transparent hover:bg-[rgba(255,255,255,0.04)]'
           } ${off ? 'opacity-45' : ''}`}
         >
-          <span className="mono flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{String(STRATEGIES.indexOf(s) + 1).padStart(2, '0')}</span>
+          <span className="mono flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{String(STRATEGIES.indexOf(s) + 1).padStart(2, '0')}</span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <span className="truncate text-[13.5px] font-semibold text-[var(--text)]" dir="auto">
@@ -492,12 +491,12 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
       <button
         onClick={() => onStrategy('auto')}
         aria-pressed={strategyId === 'auto'}
-        className={`mb-2 flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-right transition-colors ${
+        className={`mb-2 flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-right transition-colors ${
           strategyId === 'auto' ? 'border-[var(--line-strong)] bg-[var(--card-2)]' : 'border-[var(--line)] hover:bg-[rgba(255,255,255,0.04)]'
         }`}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#0b0b0d" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 12 17 7" /></svg>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-[var(--accent)]">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#0a0c10" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 12 17 7" /></svg>
         </span>
         <span className="flex-1">
           <span className="block text-[13.5px] font-semibold">סריקה אוטומטית</span>
@@ -529,9 +528,9 @@ export default function Panel({ top, bottom, onLearn, ctx, strategyId, onStrateg
     <aside ref={box} className="scroll flex w-full flex-col [&>*]:shrink-0 lg:h-full lg:overflow-y-auto lg:pl-1">
       {!ctx ? (
         <div className="space-y-3">
-          <div className="shimmer h-[150px] rounded-2xl" />
-          <div className="shimmer h-[120px] rounded-2xl" />
-          <div className="shimmer h-[220px] rounded-2xl" />
+          <div className="shimmer h-[150px] rounded-md" />
+          <div className="shimmer h-[120px] rounded-md" />
+          <div className="shimmer h-[220px] rounded-md" />
         </div>
       ) : (
         <>
@@ -558,10 +557,10 @@ export default function Panel({ top, bottom, onLearn, ctx, strategyId, onStrateg
 
           {strategy && (
             <Block title={`איך עובדת ${strategy.name}`} delay={270}>
-              <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#d4d4d8]">
+              <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#c9cdd6]">
                 {strategy.explain.map((line, i) => (
                   <li key={i} className="flex gap-2.5">
-                    <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{i + 1}</span>
+                    <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{i + 1}</span>
                     <span>
                       <T onTerm={onTerm}>{line.replace(/^\s*\d+[.)]\s*/, '')}</T>
                     </span>

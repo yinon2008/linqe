@@ -62,7 +62,7 @@ export function ContextCard({ symbol }: { symbol: string }) {
   }, [symbol])
 
   if (failed && !body) return null
-  if (!body) return <div className="shimmer mb-3 h-[150px] rounded-2xl" />
+  if (!body) return <div className="shimmer mb-3 h-[150px] rounded-md" />
 
   const al = alignment(body.frames)
   const mkt = marketRead(body.market.spy, body.market.qqq)
@@ -90,7 +90,7 @@ export function ContextCard({ symbol }: { symbol: string }) {
       <Row label="כיוון בכל טווח זמן">
         <div className="flex flex-wrap justify-end gap-1.5" dir="rtl">
           {body.frames.map((f) => (
-            <span key={f.tf} className="card-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px]" title={f.trend === 'up' ? 'מגמת עלייה' : f.trend === 'down' ? 'מגמת ירידה' : 'בלי מגמה'}>
+            <span key={f.tf} className="card-2 flex items-center gap-1 rounded-[3px] px-2 py-0.5 text-[11.5px]" title={f.trend === 'up' ? 'מגמת עלייה' : f.trend === 'down' ? 'מגמת ירידה' : 'בלי מגמה'}>
               <span className="text-[var(--dim)]">{TF[f.tf]}</span>
               <span style={{ color: TONE[f.trend] }}>{ARROW[f.trend]}</span>
             </span>

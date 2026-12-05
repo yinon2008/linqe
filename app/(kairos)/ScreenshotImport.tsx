@@ -131,13 +131,13 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
       g.fillRect(0, y1, cv.width, cv.height - y1)
       g.fillRect(0, y0, x0, y1 - y0)
       g.fillRect(x1, y0, cv.width - x1, y1 - y0)
-      g.strokeStyle = '#d9f24f'
+      g.strokeStyle = '#3d7fff'
       g.lineWidth = lw
       g.strokeRect(x0, y0, x1 - x0, y1 - y0)
     }
     cal.forEach((p, i) => {
       if (p.y == null) return
-      g.strokeStyle = '#d9f24f'
+      g.strokeStyle = '#3d7fff'
       g.lineWidth = lw
       g.setLineDash([8 * lw, 5 * lw])
       g.beginPath()
@@ -148,7 +148,7 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
       g.direction = 'ltr'
       g.textAlign = 'left'
       g.font = `bold ${Math.round(14 * lw)}px system-ui`
-      g.fillStyle = '#d9f24f'
+      g.fillStyle = '#3d7fff'
       g.fillText(`${i + 1}${p.price ? ` = ${p.price}` : ''}`, 8 * lw, p.y - 5 * lw)
     })
   }, [read, region, dragBox, cal, version])
@@ -221,7 +221,7 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
   const tool = (m: Mode, label: string) => (
     <button
       onClick={() => setMode(mode === m ? 'none' : m)}
-      className={`rounded-md border px-2.5 py-1.5 text-[12.5px] ${mode === m ? 'border-[#d9f24f] bg-[#d9f24f]/15 text-[#d9f24f]' : 'border-[#2a2a2e] text-[#d4d4d8] hover:border-[#3a3a40]'}`}
+      className={`rounded-md border px-2.5 py-1.5 text-[12.5px] ${mode === m ? 'border-[#3d7fff] bg-[#3d7fff]/15 text-[#3d7fff]' : 'border-[#252a34] text-[#c9cdd6] hover:border-[#323846]'}`}
     >
       {label}
     </button>
@@ -237,17 +237,17 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="flex max-h-full w-full max-w-[1180px] flex-col overflow-hidden rounded-xl border border-[#2a2a2e] bg-[#151517] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#1c1c1f] px-4 py-3">
-          <h2 className="text-[16px] font-bold text-[#f4f4f5]">פתיחת מניה</h2>
-          <button onClick={onClose} aria-label="סגור" className="rounded-md px-2 py-1 text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-white">
+      <div className="flex max-h-full w-full max-w-[1180px] flex-col overflow-hidden rounded border border-[#252a34] bg-[#11141a] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#191d25] px-4 py-3">
+          <h2 className="text-[16px] font-bold text-[#e6e8ec]">פתיחת מניה</h2>
+          <button onClick={onClose} aria-label="סגור" className="rounded-md px-2 py-1 text-[#9ba1ad] hover:bg-[#191d25] hover:text-white">
             ✕
           </button>
         </div>
 
-        <div className="relative z-10 border-b border-[#1c1c1f] px-4 py-3">
-          <p className="text-[14px] font-semibold text-[#f4f4f5]">איזו מניה זו? (חובה)</p>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#a1a1aa]">
+        <div className="relative z-10 border-b border-[#191d25] px-4 py-3">
+          <p className="text-[14px] font-semibold text-[#e6e8ec]">איזו מניה זו? (חובה)</p>
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#9ba1ad]">
             הקלד את שם המניה והמערכת תפתח אותה בלייב, עם מחירים אמיתיים בכל טווחי הזמן. אין צורך בצילום — הוא רק עוזר לך לזהות על איזה גרף מדובר.
           </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
@@ -257,12 +257,12 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
             <button
               onClick={() => inst && onSymbol(inst)}
               disabled={!inst}
-              className="rounded-full bg-[#d9f24f] px-5 py-2 text-[14px] font-bold text-[#0b0b0d] disabled:cursor-not-allowed disabled:bg-[#2a2a2e] disabled:text-[#6b6b74]"
+              className="rounded-[3px] bg-[#3d7fff] px-5 py-2 text-[14px] font-bold text-white disabled:cursor-not-allowed disabled:bg-[#252a34] disabled:text-[#646b78]"
             >
               {inst ? `פתח את ${inst.symbol} בלייב` : 'בחר מניה כדי להמשיך'}
             </button>
             {inst && inst.name !== inst.symbol && (
-              <span className="truncate text-[12.5px] text-[#a1a1aa]" dir="auto">
+              <span className="truncate text-[12.5px] text-[#9ba1ad]" dir="auto">
                 {inst.name}
               </span>
             )}
@@ -270,7 +270,7 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="min-h-0 flex-1 overflow-auto bg-[#0b0b0d] p-3">
+          <div className="min-h-0 flex-1 overflow-auto bg-[#0a0c10] p-3">
             {has ? (
               <canvas
                 ref={canvasRef}
@@ -293,50 +293,50 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
                   const f = e.dataTransfer.files[0]
                   if (f) load(f)
                 }}
-                className={`flex h-[360px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed text-center ${over ? 'border-[#d9f24f] bg-[#d9f24f]/10' : 'border-[#2a2a2e]'}`}
+                className={`flex h-[360px] cursor-pointer flex-col items-center justify-center gap-3 rounded border-2 border-dashed text-center ${over ? 'border-[#3d7fff] bg-[#3d7fff]/10' : 'border-[#252a34]'}`}
               >
-                <span className="text-[15px] font-semibold text-[#f4f4f5]">גרור לכאן צילום מסך, לחץ לבחירת קובץ, או הדבק עם Ctrl+V</span>
-                <span className="max-w-[460px] text-[13px] leading-relaxed text-[#a1a1aa]">
+                <span className="text-[15px] font-semibold text-[#e6e8ec]">גרור לכאן צילום מסך, לחץ לבחירת קובץ, או הדבק עם Ctrl+V</span>
+                <span className="max-w-[460px] text-[13px] leading-relaxed text-[#9ba1ad]">
                   צילום מסך נקי של גרף נרות (למשל מ-TradingView), עם נרות ירוקים ואדומים מלאים ורווח ביניהם. צילום של המסך בטלפון לא ייקרא נכון.
                 </span>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
               </label>
             )}
-            {error && <p className="mt-2 text-[13px] text-[#ff8f85]">{error}</p>}
+            {error && <p className="mt-2 text-[13px] text-[#f0525a]">{error}</p>}
           </div>
 
           {has && read && (
-            <div className="w-full shrink-0 overflow-y-auto border-t border-[#1c1c1f] p-4 lg:w-[320px] lg:border-r lg:border-t-0">
+            <div className="w-full shrink-0 overflow-y-auto border-t border-[#191d25] p-4 lg:w-[320px] lg:border-r lg:border-t-0">
               <div className="mb-1 flex items-center justify-between text-[13px]">
-                <span className="text-[#a1a1aa]">נרות שנקראו</span>
-                <span className="font-semibold tabular-nums text-[#f4f4f5]">{read.candles.length}</span>
+                <span className="text-[#9ba1ad]">נרות שנקראו</span>
+                <span className="font-semibold tabular-nums text-[#e6e8ec]">{read.candles.length}</span>
               </div>
               <div className="mb-1 flex items-center justify-between text-[13px]">
-                <span className="text-[#a1a1aa]">איכות הקריאה</span>
-                <span className={`font-semibold tabular-nums ${quality >= 0.7 ? 'text-[#c5ee4f]' : quality >= MIN_QUALITY ? 'text-[#d9f24f]' : 'text-[#ff8f85]'}`}>{Math.round(quality * 100)}%</span>
+                <span className="text-[#9ba1ad]">איכות הקריאה</span>
+                <span className={`font-semibold tabular-nums ${quality >= 0.7 ? 'text-[#1fb893]' : quality >= MIN_QUALITY ? 'text-[#3d7fff]' : 'text-[#f0525a]'}`}>{Math.round(quality * 100)}%</span>
               </div>
-              <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-[#1c1c1f]">
+              <div className="mb-3 h-1.5 overflow-hidden rounded-[3px] bg-[#191d25]">
                 <div
-                  className={`h-full ${quality >= 0.7 ? 'bg-[#c5ee4f]' : quality >= MIN_QUALITY ? 'bg-[#d9f24f]' : 'bg-[#ff8f85]'}`}
+                  className={`h-full ${quality >= 0.7 ? 'bg-[#1fb893]' : quality >= MIN_QUALITY ? 'bg-[#3d7fff]' : 'bg-[#f0525a]'}`}
                   style={{ width: `${Math.round(quality * 100)}%` }}
                 />
               </div>
-              <p className="mb-3 text-[12.5px] leading-relaxed text-[#a1a1aa]">
+              <p className="mb-3 text-[12.5px] leading-relaxed text-[#9ba1ad]">
                 המסגרות התכולות על התמונה הן הנרות שהמערכת קראה. ודא שהן יושבות על הנרות האמיתיים לפני שאתה ממשיך.
               </p>
               {read.problems.map((p, i) => (
-                <p key={i} className="mb-2 rounded-md bg-[#d9f24f]/10 px-2.5 py-2 text-[12.5px] leading-snug text-[#f2d9a0]">
+                <p key={i} className="mb-2 rounded-md bg-[#3d7fff]/10 px-2.5 py-2 text-[12.5px] leading-snug text-[#e9c988]">
                   ⚠ {p}
                 </p>
               ))}
 
-              <h3 className="mb-2 mt-4 text-[11px] font-semibold tracking-wide text-[#a1a1aa]">תיקון הקריאה</h3>
+              <h3 className="mb-2 mt-4 text-[11px] font-semibold tracking-wide text-[#9ba1ad]">תיקון הקריאה</h3>
               <div className="flex flex-wrap gap-1.5">
                 {tool('region', 'סמן אזור נרות')}
                 {tool('up', 'צבע נר עולה')}
                 {tool('down', 'צבע נר יורד')}
               </div>
-              <div className="mt-2 flex items-center gap-3 text-[12px] text-[#a1a1aa]">
+              <div className="mt-2 flex items-center gap-3 text-[12px] text-[#9ba1ad]">
                 <span className="flex items-center gap-1.5">
                   <i className="inline-block h-3 w-3 rounded-sm border border-white/20" style={{ background: css(read.up) }} /> עולה
                 </span>
@@ -345,7 +345,7 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
                 </span>
                 {(region || up || down) && (
                   <button
-                    className="mr-auto text-[#d9f24f] hover:underline"
+                    className="mr-auto text-[#3d7fff] hover:underline"
                     onClick={() => {
                       setRegion(undefined)
                       setUp(undefined)
@@ -357,8 +357,8 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
                 )}
               </div>
 
-              <h3 className="mb-2 mt-5 text-[11px] font-semibold tracking-wide text-[#a1a1aa]">כיול מחיר (מומלץ)</h3>
-              <p className="mb-2 text-[12.5px] leading-relaxed text-[#a1a1aa]">
+              <h3 className="mb-2 mt-5 text-[11px] font-semibold tracking-wide text-[#9ba1ad]">כיול מחיר (מומלץ)</h3>
+              <p className="mb-2 text-[12.5px] leading-relaxed text-[#9ba1ad]">
                 סמן שני גבהים בתמונה והקלד את המחיר של כל אחד. בלי כיול תקבל סימונים על הגרף בלי מחירים ובלי גודל פוזיציה.
               </p>
               {[0, 1].map((i) => (
@@ -376,38 +376,38 @@ export default function ScreenshotImport({ file, onClose, onDone, onSymbol }: { 
                         return next
                       })
                     }
-                    className="w-full rounded-md border border-[#2a2a2e] bg-[#0b0b0d] px-2 py-1.5 text-[13px] text-[#f4f4f5] outline-none focus:border-[#d9f24f]"
+                    className="w-full rounded-md border border-[#252a34] bg-[#0a0c10] px-2 py-1.5 text-[13px] text-[#e6e8ec] outline-none focus:border-[#3d7fff]"
                   />
                 </div>
               ))}
-              {calUpsideDown && <p className="text-[12.5px] text-[#ff8f85]">המחיר הגבוה צריך להיות בנקודה הגבוהה יותר בתמונה. בדוק את שתי הנקודות.</p>}
-              {calibrated && <p className="text-[12.5px] text-[#c5ee4f]">✓ הכיול תקין — הניתוח יוצג עם מחירים.</p>}
+              {calUpsideDown && <p className="text-[12.5px] text-[#f0525a]">המחיר הגבוה צריך להיות בנקודה הגבוהה יותר בתמונה. בדוק את שתי הנקודות.</p>}
+              {calibrated && <p className="text-[12.5px] text-[#1fb893]">✓ הכיול תקין — הניתוח יוצג עם מחירים.</p>}
 
-              {mode !== 'none' && <p className="mt-3 rounded-md bg-[#d9f24f]/10 px-2.5 py-2 text-[12.5px] text-[#d9f24f]">{hint[mode]}</p>}
+              {mode !== 'none' && <p className="mt-3 rounded-md bg-[#3d7fff]/10 px-2.5 py-2 text-[12.5px] text-[#3d7fff]">{hint[mode]}</p>}
             </div>
           )}
         </div>
 
         {has && (
-          <div className="flex items-center justify-between gap-3 border-t border-[#1c1c1f] px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-t border-[#191d25] px-4 py-3">
             <button
               onClick={() => {
                 source.current = null
                 setRead(null)
                 setVersion(0)
               }}
-              className="text-[13px] text-[#a1a1aa] hover:text-white"
+              className="text-[13px] text-[#9ba1ad] hover:text-white"
             >
               תמונה אחרת
             </button>
             <div className="flex items-center gap-3">
-              {!canAnalyze && <span className="text-[12.5px] text-[#ff8f85]">הקריאה לא אמינה מספיק לניתוח</span>}
-              <span className="hidden text-[12px] text-[#6b6b74] sm:inline">המניה לא ברשימה?</span>
+              {!canAnalyze && <span className="text-[12.5px] text-[#f0525a]">הקריאה לא אמינה מספיק לניתוח</span>}
+              <span className="hidden text-[12px] text-[#646b78] sm:inline">המניה לא ברשימה?</span>
               <button
                 onClick={finish}
                 disabled={!canAnalyze}
                 title="תמונה קפואה: בלי מחיר חי, בלי ״לקנות / לא לקנות״ ובלי מעקב"
-                className="rounded-full border border-[#3a3a3f] px-4 py-2 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-[3px] border border-[#323846] px-4 py-2 text-[13px] font-medium text-[#e6e8ec] hover:bg-[#191d25] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 נתח רק את הצילום (בלי לייב)
               </button>

@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react'
 import type { Annotation, Candle, Setup, Timeframe } from '@/lib/trader/types'
 import { nyParts } from '@/lib/trader/time'
+import { TWO_POINT, fibPrices, hitTest, measure, setEnd, shift, snapPrice, timeOfX, xOfTime } from '@/lib/trader/drawings'
+import type { Drawing, Point, Tool } from '@/lib/trader/drawings'
 
 type Props = {
   candles: Candle[]
@@ -22,16 +24,33 @@ type Props = {
   colors?: { up: string; down: string; bg: string }
   /** Volume columns along the bottom of the plot. */
   volume?: boolean
+  /** Text at the start of the legend line, e.g. "ANT · 5m". */
+  title?: string
+  /** Active drawing tool, the user's drawings and what to do when they change. */
+  tool?: Tool
+  drawings?: Drawing[]
+  onDrawings?: (list: Drawing[]) => void
+  /** Called when a drawing is finished, so the toolbar can go back to the cursor. */
+  onToolDone?: () => void
+  /** Snap new points to the nearest open, high, low or close. */
+  magnet?: boolean
 }
 
+type Draft = { type: 'trend' | 'ray' | 'rect' | 'fib' | 'measure'; a: Point; b: Point; placing: boolean; x: number; y: number }
+type Geo = { from: number; barW: number; lo: number; hi: number; plotW: number; plotH: number; times: number[]; span: number }
+const SPAN: Record<Timeframe, number> = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 }
+const INK = '#4c8dff'
+const NO_DRAWINGS: Drawing[] = []
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+
 const BASE = {
-  bg: '#151517',
+  bg: '#11141a',
   grid: 'rgba(255,255,255,0.055)',
   axis: '#7c7c85',
-  text: '#f4f4f5',
-  up: '#c5ee4f',
-  down: '#ff8f85',
-  entry: '#f4f4f5',
+  text: '#e6e8ec',
+  up: '#1fb893',
+  down: '#f0525a',
+  entry: '#e6e8ec',
   cross: '#55555d',
 }
 const AXIS_W = 74
@@ -43,7 +62,7 @@ const lum = (hex: string) => {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
 }
 /** Text colour that stays readable on a filled tag of the given colour. */
-const onTag = (hex: string) => (lum(hex) > 0.45 ? '#0b0b0d' : '#f4f4f5')
+const onTag = (hex: string) => (lum(hex) > 0.5 ? '#0a0c10' : '#ffffff')
 /** On a light background, pale drawing colours are darkened so they stay visible. */
 function darken(hex: string): string {
   if (!/^#[0-9a-fA-F]{6}$/.test(hex) || lum(hex) < 0.6) return hex
@@ -77,14 +96,22 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors, volume }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors, volume, title, tool = 'cursor', drawings = NO_DRAWINGS, onDrawings, onToolDone, magnet }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
-  const drag = useRef<{ x: number; from: number; to: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume }
+  const drag = useRef<{ x: number; y: number; from: number; to: number; shift: number } | null>(null)
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet }
+  const geo = useRef<Geo | null>(null)
+  const draft = useRef<Draft | null>(null)
+  const selected = useRef<string | null>(null)
+  /** A drawing being dragged: shown from here until the pointer is released, then saved. */
+  const moving = useRef<{ part: 'a' | 'b' | 'body'; start: Point; orig: Drawing; now: Drawing } | null>(null)
+  /** Manual price scale: k stretches the range, shift moves it. k = 1 and shift = 0 is automatic. */
+  const yv = useRef({ k: 1, shift: 0 })
+  const ydrag = useRef<{ y: number; k: number } | null>(null)
   const font = useRef("system-ui, sans-serif")
   const raf = useRef(0)
 
@@ -104,7 +131,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const C = {
       ...BASE,
       ...(pick ?? {}),
-      ...(light ? { grid: 'rgba(0,0,0,0.08)', axis: '#5c5c66', text: '#f4f4f5', entry: '#18181b', cross: '#9a9aa3' } : {}),
+      ...(light ? { grid: 'rgba(0,0,0,0.08)', axis: '#5c5c66', text: '#e6e8ec', entry: '#18181b', cross: '#9a9aa3' } : {}),
     }
     const anns = light ? rawAnns.map((a) => ({ ...a, color: darken(a.color) })) : rawAnns
     const dpr = window.devicePixelRatio || 1
@@ -157,6 +184,15 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const padY = (hi - lo) * 0.07
     hi += padY
     lo -= padY
+    {
+      const mid = (hi + lo) / 2
+      const half = ((hi - lo) / 2) * yv.current.k
+      hi = mid + half + yv.current.shift
+      lo = mid - half + yv.current.shift
+    }
+    const times = ht ? cs.map((k) => k.t) : cs.map((_, i) => i)
+    const span = ht ? SPAN[frame] : 1
+    geo.current = { from, barW, lo, hi, plotW, plotH, times, span }
     const Y = (p: number) => PAD_T + ((hi - p) / (hi - lo)) * plotH
 
     // grid + price axis
@@ -376,6 +412,119 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
         tags.push({ y, color, text: sp ? fmtPrice(p) : name })
       }
     }
+    // the user's drawings
+    {
+      const tX = (t: number) => (xOfTime(times, t, span) - from + 0.5) * barW
+      const handle = (x: number, y: number) => {
+        g.fillStyle = C.bg
+        g.strokeStyle = INK
+        g.lineWidth = 1.5
+        g.beginPath()
+        g.arc(x, y, 4, 0, Math.PI * 2)
+        g.fill()
+        g.stroke()
+      }
+      const one = (d: Drawing | Draft, on: boolean) => {
+        g.strokeStyle = INK
+        g.fillStyle = INK
+        g.lineWidth = on ? 2 : 1.4
+        g.setLineDash([])
+        if (d.type === 'hline') {
+          const y = Math.round(Y(d.p)) + 0.5
+          g.beginPath()
+          g.moveTo(0, y)
+          g.lineTo(plotW, y)
+          g.stroke()
+          tags.push({ y, color: INK, text: sp ? fmtPrice(d.p) : '' })
+          if (on) handle(plotW / 2, y)
+          return
+        }
+        if (d.type === 'vline') {
+          const x = Math.round(tX(d.t)) + 0.5
+          g.beginPath()
+          g.moveTo(x, PAD_T)
+          g.lineTo(x, PAD_T + plotH)
+          g.stroke()
+          if (on) handle(x, PAD_T + plotH / 2)
+          return
+        }
+        const ax = tX(d.a.t)
+        const ay = Y(d.a.p)
+        const bx = tX(d.b.t)
+        const by = Y(d.b.p)
+        if (d.type === 'trend' || d.type === 'ray') {
+          let ex = bx
+          let ey = by
+          if (d.type === 'ray' && Math.abs(bx - ax) > 1e-6) {
+            ex = bx > ax ? Math.max(plotW, bx) : Math.min(0, bx)
+            ey = ay + ((ex - ax) / (bx - ax)) * (by - ay)
+          }
+          g.beginPath()
+          g.moveTo(ax, ay)
+          g.lineTo(ex, ey)
+          g.stroke()
+        } else if (d.type === 'rect') {
+          g.fillStyle = rgba(INK, 0.12)
+          g.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay))
+          g.strokeRect(Math.round(Math.min(ax, bx)) + 0.5, Math.round(Math.min(ay, by)) + 0.5, Math.abs(bx - ax), Math.abs(by - ay))
+        } else if (d.type === 'fib') {
+          const left = Math.min(ax, bx)
+          const tones = ['#9ba1ad', '#f0525a', '#e5a53a', '#1fb893', '#22a6b3', '#4c8dff', '#9ba1ad']
+          g.setLineDash([4, 4])
+          g.strokeStyle = rgba(INK, 0.5)
+          g.lineWidth = 1
+          g.beginPath()
+          g.moveTo(ax, ay)
+          g.lineTo(bx, by)
+          g.stroke()
+          g.setLineDash([])
+          g.textAlign = 'left'
+          g.textBaseline = 'bottom'
+          fibPrices(d.a.p, d.b.p).forEach((f, i) => {
+            const y = Math.round(Y(f.price)) + 0.5
+            g.strokeStyle = tones[i]
+            g.fillStyle = tones[i]
+            g.lineWidth = on ? 1.6 : 1.1
+            g.beginPath()
+            g.moveTo(left, y)
+            g.lineTo(plotW, y)
+            g.stroke()
+            g.fillText(sp ? `${f.level} (${fmtPrice(f.price)})` : String(f.level), Math.max(left, 0) + 4, y - 2)
+          })
+        } else if (d.type === 'measure') {
+          const m = measure(d.a, d.b, times, span)
+          const tone = m.dp >= 0 ? C.up : C.down
+          g.fillStyle = rgba(tone, 0.14)
+          g.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay))
+          g.strokeStyle = rgba(tone, 0.9)
+          g.lineWidth = 1
+          g.beginPath()
+          g.moveTo(ax, ay)
+          g.lineTo(bx, by)
+          g.stroke()
+          const sign = m.dp >= 0 ? '+' : '−'
+          const text = `${sp ? `${sign}${fmtPrice(Math.abs(m.dp))}  ` : ''}(${sign}${Math.abs(m.pct * 100).toFixed(2)}%)  ·  ${Math.abs(m.bars)} bars`
+          const tw = g.measureText(text).width + 14
+          const cx = Math.min(Math.max((ax + bx) / 2, tw / 2 + 4), plotW - tw / 2 - 4)
+          const cy = m.dp >= 0 ? Math.min(ay, by) - 16 : Math.max(ay, by) + 16
+          g.fillStyle = tone
+          g.beginPath()
+          g.roundRect(cx - tw / 2, cy - 11, tw, 22, 3)
+          g.fill()
+          g.fillStyle = onTag(tone)
+          g.textAlign = 'center'
+          g.textBaseline = 'middle'
+          g.fillText(text, cx, cy + 0.5)
+        }
+        if (on) {
+          handle(ax, ay)
+          handle(bx, by)
+        }
+      }
+      const mv = moving.current
+      for (const d of props.current.drawings) one(mv && mv.orig.id === d.id ? mv.now : d, d.id === selected.current)
+      if (draft.current) one(draft.current, draft.current.placing)
+    }
     g.restore()
 
     // axis tags
@@ -386,7 +535,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       if (t.y < PAD_T - 4 || t.y > PAD_T + plotH + 4) continue
       g.fillStyle = t.color
       g.beginPath()
-      g.roundRect(plotW + 3, t.y - 10, AXIS_W - 7, 20, 10)
+      g.roundRect(plotW + 1, t.y - 10, AXIS_W - 3, 20, 3)
       g.fill()
       g.fillStyle = onTag(t.color)
       label(g, t.text, plotW + 10, t.y + 0.5)
@@ -401,7 +550,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       const tall = left >= 0
       g.fillStyle = col
       g.beginPath()
-      g.roundRect(plotW + 3, y - 10, AXIS_W - 7, tall ? 36 : 20, 10)
+      g.roundRect(plotW + 1, y - 10, AXIS_W - 3, tall ? 36 : 20, 3)
       g.fill()
       g.fillStyle = onTag(col)
       g.font = '600 ' + FONT
@@ -429,29 +578,62 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.stroke()
       g.setLineDash([])
       if (sp) {
-        g.fillStyle = '#2a2a2e'
+        g.fillStyle = '#363c4a'
         g.beginPath()
-        g.roundRect(plotW + 3, cr.y - 10, AXIS_W - 7, 20, 10)
+        g.roundRect(plotW + 1, cr.y - 10, AXIS_W - 3, 20, 3)
         g.fill()
         g.fillStyle = C.text
         g.fillText(fmtPrice(hi - ((cr.y - PAD_T) / plotH) * (hi - lo)), plotW + 10, cr.y + 0.5)
       }
+      // the time under the crosshair, on the time axis
+      if (ht) {
+        const p = nyParts(cs[hover].t)
+        const hhmm = `${String(Math.floor(p.minutes / 60)).padStart(2, '0')}:${String(p.minutes % 60).padStart(2, '0')}`
+        const text = frame === '1d' ? `${p.date.slice(8, 10)}/${p.date.slice(5, 7)}/${p.date.slice(2, 4)}` : `${p.date.slice(8, 10)}/${p.date.slice(5, 7)}  ${hhmm}`
+        const tw = g.measureText(text).width + 14
+        const cx = Math.min(Math.max(X(hover), tw / 2), plotW - tw / 2)
+        g.fillStyle = '#363c4a'
+        g.beginPath()
+        g.roundRect(cx - tw / 2, H - AXIS_H + 1, tw, AXIS_H - 3, 3)
+        g.fill()
+        g.fillStyle = C.text
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        g.fillText(text, cx, H - AXIS_H / 2)
+        g.textAlign = 'left'
+      }
     }
     if (sp) {
       const k = cs[hover]
-      const parts = [`O ${fmtPrice(k.o)}`, `H ${fmtPrice(k.h)}`, `L ${fmtPrice(k.l)}`, `C ${fmtPrice(k.c)}`]
-      if (ht) {
-        const p = nyParts(k.t)
-        const hhmm = `${String(Math.floor(p.minutes / 60)).padStart(2, '0')}:${String(p.minutes % 60).padStart(2, '0')}`
-        parts.unshift(frame === '1d' ? p.date : `${p.date.slice(8, 10)}/${p.date.slice(5, 7)} ${hhmm}`)
+      const prev = hover > 0 ? cs[hover - 1].c : k.o
+      const tone = k.c >= prev ? C.up : C.down
+      const d = k.c - prev
+      const parts: [string, string][] = []
+      if (props.current.title) parts.push([props.current.title, light ? '#18181b' : '#e6e8ec'])
+      for (const [name, v] of [['O', k.o], ['H', k.h], ['L', k.l], ['C', k.c]] as [string, number][]) {
+        parts.push([name, C.axis])
+        parts.push([fmtPrice(v), tone])
       }
-      const text = parts.join('   ')
+      parts.push([`${d >= 0 ? '+' : '−'}${fmtPrice(Math.abs(d))} (${d >= 0 ? '+' : '−'}${Math.abs(prev ? (d / prev) * 100 : 0).toFixed(2)}%)`, tone])
       g.textAlign = 'left'
       g.textBaseline = 'top'
-      g.fillStyle = rgba(C.bg, 0.8)
-      g.fillRect(6, 6, g.measureText(text).width + 12, 20)
-      g.fillStyle = C.axis
-      g.fillText(text, 12, 10)
+      let total = 0
+      const widths = parts.map(([text, color], i) => {
+        g.font = i === 0 && props.current.title ? '600 ' + FONT : FONT
+        const w = g.measureText(text).width + (color === C.axis ? 4 : 10)
+        total += w
+        return w
+      })
+      g.fillStyle = rgba(C.bg, 0.82)
+      g.fillRect(6, 5, total + 6, 22)
+      let x = 12
+      parts.forEach(([text, color], i) => {
+        g.font = i === 0 && props.current.title ? '600 ' + FONT : FONT
+        g.fillStyle = color
+        g.fillText(text, x, 10)
+        x += widths[i]
+      })
+      g.font = FONT
     }
   }
 
@@ -469,7 +651,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   useEffect(() => {
     schedule()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume])
+  }, [candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, magnet])
 
   // the countdown ticks once a second
   useEffect(() => {
@@ -504,31 +686,160 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       clamp(at - (at - from) * k, at + (to - at) * k)
       schedule()
     }
+    const at = (e: { clientX: number; clientY: number }) => {
+      const rect = canvas.getBoundingClientRect()
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    }
+    /** Pixel position to time and price; with the magnet on, new points stick to the candle under the pointer. */
+    const toPoint = (x: number, y: number, snap: boolean): Point | null => {
+      const q = geo.current
+      if (!q) return null
+      let xi = x / q.barW + q.from - 0.5
+      let price = q.hi - ((y - PAD_T) / q.plotH) * (q.hi - q.lo)
+      if (snap) {
+        const k = props.current.candles[Math.round(xi)]
+        const snapped = snapPrice(k, price, ((q.hi - q.lo) / q.plotH) * 10)
+        if (snapped !== price) xi = Math.round(xi)
+        price = snapped
+      }
+      return { t: timeOfX(q.times, xi, q.span), p: price }
+    }
+    const hitAt = (x: number, y: number): { d: Drawing; part: 'a' | 'b' | 'body' } | null => {
+      const q = geo.current
+      if (!q) return null
+      const tX = (t: number) => (xOfTime(q.times, t, q.span) - q.from + 0.5) * q.barW
+      const tY = (p: number) => PAD_T + ((q.hi - p) / (q.hi - q.lo)) * q.plotH
+      const list = props.current.drawings
+      for (let i = list.length - 1; i >= 0; i--) {
+        const part = hitTest(list[i], x, y, tX, tY, q.plotW)
+        if (part) return { d: list[i], part }
+      }
+      return null
+    }
+    const save = (list: Drawing[]) => props.current.onDrawings?.(list)
+    const finish = () => {
+      const d = draft.current
+      if (!d) return
+      if (d.type === 'measure') {
+        // a measurement is not stored: it stays on screen until the next click
+        d.placing = false
+      } else {
+        const id = newId()
+        if (d.type === 'trend' || d.type === 'ray' || d.type === 'rect' || d.type === 'fib') save([...props.current.drawings, { id, type: d.type, a: d.a, b: d.b }])
+        selected.current = id
+        draft.current = null
+      }
+      props.current.onToolDone?.()
+    }
     const onDown = (e: PointerEvent) => {
       canvas.setPointerCapture(e.pointerId)
-      drag.current = { x: e.clientX, from: view.current.from, to: view.current.to }
+      const { x, y } = at(e)
+      const q = geo.current
+      if (q && x > q.plotW) {
+        ydrag.current = { y, k: yv.current.k }
+        return
+      }
+      const tool = props.current.tool
+      if (tool !== 'cursor' && q && props.current.onDrawings) {
+        const pt = toPoint(x, y, !!props.current.magnet)
+        if (!pt) return
+        if (tool === 'hline' || tool === 'vline') {
+          const id = newId()
+          save([...props.current.drawings, tool === 'hline' ? { id, type: 'hline', p: pt.p } : { id, type: 'vline', t: pt.t }])
+          selected.current = id
+          props.current.onToolDone?.()
+        } else if (draft.current && draft.current.placing && draft.current.type === tool) {
+          draft.current.b = pt
+          finish()
+        } else if (TWO_POINT.indexOf(tool) >= 0) {
+          draft.current = { type: tool as Draft['type'], a: pt, b: pt, placing: true, x, y }
+        }
+        schedule()
+        return
+      }
+      if (draft.current && !draft.current.placing) draft.current = null
+      const hit = hitAt(x, y)
+      if (hit) {
+        selected.current = hit.d.id
+        const start = toPoint(x, y, false)
+        if (start) moving.current = { part: hit.part, start, orig: hit.d, now: hit.d }
+        schedule()
+        return
+      }
+      selected.current = null
+      drag.current = { x: e.clientX, y: e.clientY, from: view.current.from, to: view.current.to, shift: yv.current.shift }
+      schedule()
     }
     const onMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      if (drag.current) {
+      const { x, y } = at(e)
+      const q = geo.current
+      if (ydrag.current) {
+        yv.current.k = Math.min(8, Math.max(0.15, ydrag.current.k * Math.exp((y - ydrag.current.y) * 0.006)))
+      } else if (draft.current && draft.current.placing) {
+        const pt = toPoint(x, y, !!props.current.magnet)
+        if (pt) draft.current.b = pt
+      } else if (moving.current) {
+        const m = moving.current
+        if (m.part === 'body') {
+          const now = toPoint(x, y, false)
+          if (now) m.now = shift(m.orig, now.t - m.start.t, now.p - m.start.p)
+        } else {
+          const pt = toPoint(x, y, !!props.current.magnet)
+          if (pt) m.now = setEnd(m.orig, m.part, pt)
+        }
+      } else if (drag.current) {
+        const rect = canvas.getBoundingClientRect()
         const barW = (rect.width - AXIS_W) / (drag.current.to - drag.current.from)
         const d = (e.clientX - drag.current.x) / barW
         clamp(drag.current.from - d, drag.current.to - d)
+        // with a manual price scale the chart can also be dragged up and down
+        if (q && (yv.current.k !== 1 || yv.current.shift !== 0)) yv.current.shift = drag.current.shift + ((e.clientY - drag.current.y) * (q.hi - q.lo)) / q.plotH
       }
-      cross.current = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      cross.current = { x, y }
+      if (q) canvas.style.cursor = x > q.plotW ? 'ns-resize' : props.current.tool === 'cursor' && !drag.current && hitAt(x, y) ? 'pointer' : 'crosshair'
       schedule()
     }
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      ydrag.current = null
       drag.current = null
+      const d = draft.current
+      if (d && d.placing) {
+        const { x, y } = at(e)
+        // press-drag-release draws in one move; a plain click waits for the second click
+        if (Math.hypot(x - d.x, y - d.y) > 6) finish()
+      }
+      const m = moving.current
+      if (m) {
+        moving.current = null
+        if (m.now !== m.orig) save(props.current.drawings.map((x) => (x.id === m.orig.id ? m.now : x)))
+      }
+      schedule()
     }
     const onLeave = () => {
       cross.current = null
       schedule()
     }
-    const onDbl = () => {
-      resetView()
+    const onDbl = (e: MouseEvent) => {
+      const q = geo.current
+      yv.current = { k: 1, shift: 0 }
+      if (!q || at(e).x <= q.plotW) resetView()
       schedule()
     }
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (e.key === 'Escape' && draft.current) {
+        draft.current = null
+        props.current.onToolDone?.()
+        schedule()
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.current) {
+        const id = selected.current
+        selected.current = null
+        save(props.current.drawings.filter((x) => x.id !== id))
+        schedule()
+      }
+    }
+    window.addEventListener('keydown', onKey)
     canvas.addEventListener('wheel', onWheel, { passive: false })
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
@@ -539,6 +850,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     return () => {
       ro.disconnect()
       cancelAnimationFrame(raf.current)
+      window.removeEventListener('keydown', onKey)
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)

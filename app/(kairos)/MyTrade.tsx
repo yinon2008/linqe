@@ -90,7 +90,7 @@ export function MyTrade({
   const limit = dailyLossLimit(account, riskPct)
   const stopped = limit > 0 && today <= -limit
   const guard = stopped && (
-    <div className="mt-3 rounded-xl px-3 py-2.5" style={{ border: '1px solid var(--down)' }}>
+    <div className="mt-3 rounded px-3 py-2.5" style={{ border: '1px solid var(--down)' }}>
       <div className="text-[13px] font-semibold text-[var(--down)]">הגעת לגבול ההפסד היומי — עוצרים להיום</div>
       <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--dim)]">
         הפסדת היום{' '}

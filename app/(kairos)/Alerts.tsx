@@ -111,7 +111,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
   return (
     <div className="pointer-events-none fixed bottom-4 left-4 z-[300] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className="pop pointer-events-auto rounded-2xl border bg-[#1c1c1f] p-3.5 shadow-2xl shadow-black/70" style={{ borderColor: TONE[t.tone] }}>
+        <div key={t.id} className="pop pointer-events-auto rounded-md border bg-[#191d25] p-3.5 shadow-2xl shadow-black/70" style={{ borderColor: TONE[t.tone] }}>
           <div className="flex items-start justify-between gap-3">
             <div className="text-[13.5px] font-semibold" style={{ color: TONE[t.tone] }}>
               {t.title}
@@ -192,17 +192,17 @@ export function AlertsButton({
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium" title="התראות על סטאפ, יעד, סטופ ומחיר">
-        <svg viewBox="0 0 24 24" className="h-[14px] w-[14px]" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={on ? { color: '#d9f24f' } : undefined}>
+        <svg viewBox="0 0 24 24" className="h-[14px] w-[14px]" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={on ? { color: '#3d7fff' } : undefined}>
           <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9ZM10 20a2 2 0 0 0 4 0" />
         </svg>
         התראות
         {on && levels.length > 0 && <span className="mono text-[11px] text-[var(--mute)]">{levels.length}</span>}
       </button>
       {open && (
-        <div className="pop absolute left-0 top-full z-[60] mt-2 w-[310px] rounded-2xl border border-[var(--line-strong)] bg-[#1c1c1f] p-4 text-right shadow-2xl shadow-black/70" dir="rtl" role="dialog" aria-label="התראות">
+        <div className="pop absolute left-0 top-full z-[60] mt-2 w-[310px] rounded-md border border-[var(--line-strong)] bg-[#191d25] p-4 text-right shadow-2xl shadow-black/70" dir="rtl" role="dialog" aria-label="התראות">
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span className="text-[14px] font-semibold">התראות פעילות</span>
-            <input type="checkbox" checked={on} onChange={toggle} className="h-4 w-4 accent-[#d9f24f]" />
+            <input type="checkbox" checked={on} onChange={toggle} className="h-4 w-4 accent-[#3d7fff]" />
           </label>
           <ul className="mt-2.5 space-y-1 text-[12px] leading-snug text-[var(--dim)]">
             <li>· ההחלטה משתנה ל״לקנות״</li>
@@ -232,7 +232,7 @@ export function AlertsButton({
           {levels.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {levels.map((lv) => (
-                <button key={lv} onClick={() => onLevels(levels.filter((x) => x !== lv))} className="card-2 mono rounded-full px-2.5 py-1 text-[12px]" dir="ltr" title="הסר התראה">
+                <button key={lv} onClick={() => onLevels(levels.filter((x) => x !== lv))} className="card-2 mono rounded-[3px] px-2.5 py-1 text-[12px]" dir="ltr" title="הסר התראה">
                   {lv.toFixed(2)} ✕
                 </button>
               ))}

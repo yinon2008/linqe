@@ -19,6 +19,9 @@ import { Learn } from './Learn'
 import { MyTrade } from './MyTrade'
 import { ChartLook, DEFAULT_COLORS, validColors } from './ChartLook'
 import { Indicators } from './Indicators'
+import { DrawToolbar } from './DrawToolbar'
+import { cleanDrawings } from '@/lib/trader/drawings'
+import type { Drawing, Tool } from '@/lib/trader/drawings'
 import { ContextCard } from './ContextCard'
 import { NewsCard } from './NewsCard'
 import { Scoreboard } from './Scoreboard'
@@ -40,7 +43,9 @@ type Data = { instrument: Instrument; tf: Timeframe; candles: Candle[]; htf: Can
 
 const JOURNAL = 'trader.journal'
 const CHART = 'trader.chart'
+const NO_DRAWINGS: Drawing[] = []
 const OVERLAYS = 'trader.overlays'
+const DRAWINGS = 'trader.drawings'
 const ALERTS = 'trader.alerts'
 const POSITIONS = 'trader.positions'
 const CLOSED = 'trader.closed'
@@ -56,8 +61,8 @@ const DEFAULT: Instrument = findInstrument('QQQ') as Instrument
 function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)]" aria-hidden>
-        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="#0b0b0d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <span className="flex h-9 w-9 items-center justify-center rounded-[3px] bg-[var(--accent)]" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="#0a0c10" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 4v16M7 12.5 16 4M10.5 9.5 17 20" />
         </svg>
       </span>
@@ -150,6 +155,9 @@ export default function TraderPage() {
   const [bigChart, setBigChart] = useState(false)
   const [overlays, setOverlays] = useState<OverlayFlags>(DEFAULT_OVERLAYS)
   const [score, setScore] = useState(false)
+  const [tool, setTool] = useState<Tool>('cursor')
+  const [magnet, setMagnet] = useState(true)
+  const [drawings, setDrawings] = useState<Record<string, Drawing[]>>({})
   const [alertsOn, setAlertsOn] = useState(false)
   const [priceAlerts, setPriceAlerts] = useState<Record<string, number[]>>({})
   const saveLocal = (key: string, value: unknown) => {
@@ -177,6 +185,15 @@ export default function TraderPage() {
       if (validColors(c)) setChartColors(c)
       const o = JSON.parse(localStorage.getItem(OVERLAYS) ?? 'null') as unknown
       if (validOverlays(o)) setOverlays(o)
+      const dr = JSON.parse(localStorage.getItem(DRAWINGS) ?? 'null') as unknown
+      if (dr && typeof dr === 'object' && !Array.isArray(dr)) {
+        const clean: Record<string, Drawing[]> = {}
+        for (const [k, v] of Object.entries(dr as Record<string, unknown>)) {
+          const list = cleanDrawings(v)
+          if (list.length) clean[k] = list
+        }
+        setDrawings(clean)
+      }
       const a = JSON.parse(localStorage.getItem(ALERTS) ?? 'null') as { on?: unknown; levels?: unknown } | null
       if (a && typeof a === 'object') {
         setAlertsOn(a.on === true)
@@ -502,11 +519,11 @@ export default function TraderPage() {
   const overlayLines = useMemo(() => (ctx ? overlayAnnotations(chartCandles, ctx.tf, ctx.hasTime, ctx.hasVolume, overlays) : []), [ctx, chartCandles, overlays])
   const chartAnnotations = useMemo(() => {
     const base: NonNullable<typeof shown>['annotations'] = [...overlayLines, ...(shown?.annotations ?? [])]
-    if (alertsOn) for (const lv of levelsNow) base.push({ type: 'hline', i1: 0, price: lv, color: '#f2c46d', label: 'התראה', dashed: true })
+    if (alertsOn) for (const lv of levelsNow) base.push({ type: 'hline', i1: 0, price: lv, color: '#e5a53a', label: 'התראה', dashed: true })
     if (!myPos) return base
     const mine: typeof base = [{ type: 'hline', i1: 0, price: myPos.entry, color: '#9ec1ff', label: 'הכניסה שלי' }]
-    if (myPos.stop != null) mine.push({ type: 'hline', i1: 0, price: myPos.stop, color: '#ff8f85', label: 'הסטופ שלי', dashed: true })
-    if (myPos.target != null) mine.push({ type: 'hline', i1: 0, price: myPos.target, color: '#c5ee4f', label: 'היעד שלי', dashed: true })
+    if (myPos.stop != null) mine.push({ type: 'hline', i1: 0, price: myPos.stop, color: '#f0525a', label: 'הסטופ שלי', dashed: true })
+    if (myPos.target != null) mine.push({ type: 'hline', i1: 0, price: myPos.target, color: '#1fb893', label: 'היעד שלי', dashed: true })
     return [...base, ...mine]
   }, [shown, myPos, overlayLines, alertsOn, levelsNow])
 
@@ -549,6 +566,19 @@ export default function TraderPage() {
     document.title = `${symbolNow} ${price.toFixed(2)}${change != null ? (change >= 0 ? ' ▲' : ' ▼') : ''} · KAIROS`
   }, [image, price, change, symbolNow])
 
+  // drawings belong to the symbol; a screenshot gets a scratch set that is not kept
+  const drawKey = image ? '' : symbolNow
+  const drawingsNow = drawings[drawKey] ?? NO_DRAWINGS
+  const saveDrawings = (list: Drawing[]) =>
+    setDrawings((prev) => {
+      const next = { ...prev, [drawKey]: list }
+      if (list.length === 0) delete next[drawKey]
+      const keep = { ...next }
+      delete keep['']
+      saveLocal(DRAWINGS, keep)
+      return next
+    })
+
   const chartTools = (
     <>
       <Indicators flags={overlays} onChange={pickOverlays} />
@@ -558,7 +588,7 @@ export default function TraderPage() {
         aria-pressed={bigChart}
         title={bigChart ? 'חזרה לתצוגה רגילה (Esc)' : 'גרף גדול על כל המסך'}
         aria-label={bigChart ? 'חזרה לתצוגה רגילה' : 'גרף גדול על כל המסך'}
-        className="btn flex h-[34px] w-[34px] items-center justify-center"
+        className="btn flex h-[30px] w-[30px] items-center justify-center"
       >
         <svg viewBox="0 0 24 24" className="h-[15px] w-[15px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           {bigChart ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
@@ -621,8 +651,8 @@ export default function TraderPage() {
       </header>
 
       <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:gap-4 lg:overflow-hidden lg:px-6 lg:pb-6 lg:pt-3">
-        <section className={bigChart ? 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0b0b0d]' : 'card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1'}>
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5">
+        <section className={bigChart ? 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0a0c10]' : 'card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1'}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--line)] px-3 py-2">
             {image ? (
               <div>
                 <div className="flex items-center gap-3">
@@ -635,7 +665,7 @@ export default function TraderPage() {
                 <p className="mt-1 text-[13px] text-[var(--dim)]">
                   {image.candles.length} נרות · {image.calibrated ? 'מחירים מכוילים' : 'בלי מחירים אמיתיים'}
                 </p>
-                <div className="mt-3 rounded-2xl px-4 py-3" style={{ border: '1px solid var(--amber)' }}>
+                <div className="mt-3 rounded-md px-4 py-3" style={{ border: '1px solid var(--amber)' }}>
                   <p className="text-[13px] font-semibold text-[var(--amber)]">צילום מסך הוא תמונה קפואה: הוא לא זז ואין בו מחיר חי.</p>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--dim)]">כדי לראות את הגרף בלייב עם מחירים, ״לקנות / לא לקנות״ ויומן איתותים — הקלד כאן את שם המניה:</p>
                   <div className="mt-2">
@@ -650,41 +680,45 @@ export default function TraderPage() {
                 </div>
               </div>
             ) : (
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
                 <div className="flex items-center gap-3">
                   <SymbolSearch value={instrument.symbol} onPick={setInstrument} />
-                  <span className="hidden max-w-[260px] truncate text-[13px] text-[var(--mute)] sm:inline" dir="auto">
+                  <span className="hidden max-w-[200px] truncate text-[12.5px] text-[var(--mute)] 2xl:inline" dir="auto">
                     {instrument.name !== instrument.symbol ? instrument.name : ''}
                   </span>
                 </div>
-                <div className="mt-3 flex items-baseline gap-3" dir="ltr" style={{ justifyContent: 'flex-end' }}>
+                <div className="flex items-baseline gap-2" dir="ltr">
                   {last ? (
                     <>
-                      <span className="mono text-[40px] font-medium leading-none tracking-tight sm:text-[46px]">{px2(price ?? last.c)}</span>
-                      <span className="text-[12px] text-[var(--mute)]">USD</span>
+                      <span className="mono text-[22px] font-semibold leading-none">{px2(price ?? last.c)}</span>
+                      <span className="text-[11px] text-[var(--mute)]">USD</span>
                       {change != null && (
-                        <span className="mono text-[14px] font-medium" style={{ color: change >= 0 ? 'var(--up)' : 'var(--down)' }} title="שינוי מול הסגירה הקודמת">
-                          {change >= 0 ? '↗' : '↘'} {Math.abs(change * 100).toFixed(2)}%
+                        <span className="mono text-[13px] font-medium" style={{ color: change >= 0 ? 'var(--up)' : 'var(--down)' }} title="שינוי מול הסגירה הקודמת">
+                          {change >= 0 ? '+' : '−'}
+                          {Math.abs(change * 100).toFixed(2)}%
                         </span>
                       )}
                     </>
                   ) : (
-                    <span className="shimmer h-[44px] w-[200px] rounded-xl" />
+                    <span className="shimmer h-[24px] w-[120px] rounded" />
                   )}
                 </div>
                 {voided && (
-                  <p className="mt-2 rounded-xl px-3 py-1.5 text-[12.5px] font-medium" style={{ color: 'var(--amber)', border: '1px solid var(--amber)' }}>
+                  <p className="order-last w-full rounded px-3 py-1 text-[12px] font-medium" style={{ color: 'var(--amber)', border: '1px solid var(--amber)' }}>
                     {voided}
                   </p>
                 )}
                 {last && (
-                  <p className="mt-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-[var(--mute)]" dir="rtl">
+                  <p className="flex items-center gap-1.5 text-[11.5px] text-[var(--mute)]" dir="rtl">
                     {live ? (
                       <>
-                        <span className="live" /> מחיר חי · עסקה אחרונה ב-<span className="mono" dir="ltr">{liveClock}</span>
+                        <span className="live" /> חי ·{' '}
+                        <span className="mono" dir="ltr" title="שעת העסקה האחרונה">
+                          {liveClock}
+                        </span>
                       </>
                     ) : (
-                      <>מחיר סגירת הנר האחרון</>
+                      <>סגירת הנר האחרון</>
                     )}
                   </p>
                 )}
@@ -699,7 +733,7 @@ export default function TraderPage() {
                     </button>
                   ))}
                 </div>
-                <button onClick={() => fetchData(instrument, tf, false)} disabled={loading} title="רענן נתונים" aria-label="רענן נתונים" className="btn flex h-[34px] w-[34px] items-center justify-center disabled:opacity-50">
+                <button onClick={() => fetchData(instrument, tf, false)} disabled={loading} title="רענן נתונים" aria-label="רענן נתונים" className="btn flex h-[30px] w-[30px] items-center justify-center disabled:opacity-50">
                   <svg viewBox="0 0 24 24" className={`h-[15px] w-[15px] ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
                   </svg>
@@ -709,20 +743,31 @@ export default function TraderPage() {
             )}
           </div>
 
-          <div className={bigChart ? 'relative mt-2 min-h-0 flex-1' : 'relative mt-2 h-[44vh] min-h-[260px] lg:h-auto lg:min-h-0 lg:flex-1'}>
+          <div className={bigChart ? 'relative min-h-0 flex-1' : 'relative h-[52vh] min-h-[300px] lg:h-auto lg:min-h-0 lg:flex-1'}>
             {ctx ? (
-              <Chart
-                candles={chartCandles}
-                colors={chartColors}
-                volume={overlays.volume && ctx.hasVolume}
-                closeAt={image ? null : closeAt}
-                annotations={chartAnnotations}
-                setup={shown?.setup ?? null}
-                hasTime={ctx.hasTime}
-                showPrices={showPrices}
-                tf={ctx.tf}
-                resetKey={image ? `img-${image.candles.length}-${image.calibrated}` : `${data?.instrument.symbol}-${data?.tf}`}
-              />
+              <div className="flex h-full" dir="ltr">
+                <DrawToolbar tool={tool} onTool={setTool} magnet={magnet} onMagnet={setMagnet} count={drawingsNow.length} onClear={() => saveDrawings([])} />
+                <div className="relative min-w-0 flex-1">
+                  <Chart
+                    candles={chartCandles}
+                    colors={chartColors}
+                    volume={overlays.volume && ctx.hasVolume}
+                    closeAt={image ? null : closeAt}
+                    annotations={chartAnnotations}
+                    setup={shown?.setup ?? null}
+                    hasTime={ctx.hasTime}
+                    showPrices={showPrices}
+                    tf={ctx.tf}
+                    resetKey={image ? `img-${image.candles.length}-${image.calibrated}` : `${data?.instrument.symbol}-${data?.tf}`}
+                    title={image ? undefined : `${symbolNow} · ${ctx.tf}`}
+                    tool={tool}
+                    magnet={magnet}
+                    drawings={drawingsNow}
+                    onDrawings={saveDrawings}
+                    onToolDone={() => setTool('cursor')}
+                  />
+                </div>
+              </div>
             ) : (
               <div className="flex h-full items-center justify-center px-6 text-center text-[14px] text-[var(--dim)]">
                 {error ? (
@@ -733,14 +778,14 @@ export default function TraderPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="dots scan relative h-24 w-56 overflow-hidden rounded-2xl">
+                  <div className="dots scan relative h-24 w-56 overflow-hidden rounded-md">
                     <span className="absolute inset-0 flex items-center justify-center">טוען נתונים…</span>
                   </div>
                 )}
               </div>
             )}
             {image && !image.calibrated && (
-              <div className="card-2 absolute bottom-3 right-4 px-3 py-1.5 text-[11.5px] text-[#f2d9a0]">בלי כיול מחיר — הסקאלה לא אמיתית</div>
+              <div className="card-2 absolute bottom-3 right-4 px-3 py-1.5 text-[11.5px] text-[#e9c988]">בלי כיול מחיר — הסקאלה לא אמיתית</div>
             )}
           </div>
 
@@ -760,8 +805,8 @@ export default function TraderPage() {
                 <div className="eyebrow">נפח בנרות עולים מול יורדים</div>
                 {stats.upShare != null ? (
                   <>
-                    <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-[var(--card-2)]" dir="ltr">
-                      <span className="rounded-full" style={{ width: `${stats.upShare * 100}%`, background: 'var(--accent)' }} />
+                    <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-[3px] bg-[var(--card-2)]" dir="ltr">
+                      <span className="rounded-[3px]" style={{ width: `${stats.upShare * 100}%`, background: 'var(--accent)' }} />
                     </div>
                     <div className="mono mt-1.5 flex justify-between text-[12px] text-[var(--dim)]" dir="ltr">
                       <span>{Math.round(stats.upShare * 100)}% עולים</span>

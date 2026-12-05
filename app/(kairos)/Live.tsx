@@ -8,7 +8,7 @@ import { getStrategy } from '@/lib/trader/strategies/index'
 export function DecisionCard({ d }: { d: Decision }) {
   const failed = d.checks.filter((c) => !c.ok).length
   return (
-    <section className="rise mb-3 overflow-hidden rounded-[22px]" style={d.buy ? { background: 'var(--accent)', color: '#0b0b0d' } : { background: 'var(--card)', border: '1px solid var(--line-strong)' }} aria-label="החלטת המערכת">
+    <section className="rise mb-3 overflow-hidden rounded-md" style={d.buy ? { background: 'var(--accent)', color: '#0a0c10' } : { background: 'var(--card)', border: '1px solid var(--line-strong)' }} aria-label="החלטת המערכת">
       <div className="px-5 pb-3 pt-4">
         <div className="text-[11.5px] font-medium" style={{ opacity: 0.65 }}>
           לפי חוקי המערכת, עכשיו
@@ -25,7 +25,7 @@ export function DecisionCard({ d }: { d: Decision }) {
       <ul className="space-y-1.5 px-5 pb-4 text-[12.5px] leading-snug">
         {d.checks.map((c, i) => (
           <li key={i} className="flex gap-2">
-            <span className="mt-[1px] w-3 shrink-0 font-bold" style={{ color: d.buy ? '#0b0b0d' : c.ok ? 'var(--up)' : 'var(--down)' }}>
+            <span className="mt-[1px] w-3 shrink-0 font-bold" style={{ color: d.buy ? '#0a0c10' : c.ok ? 'var(--up)' : 'var(--down)' }}>
               {c.ok ? '✓' : '✕'}
             </span>
             <span style={d.buy ? undefined : { color: c.ok ? 'var(--dim)' : 'var(--text)' }}>{c.text}</span>

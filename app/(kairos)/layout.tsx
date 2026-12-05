@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { Heebo, Outfit } from 'next/font/google'
+import { Heebo, Inter } from 'next/font/google'
 import './trader.css'
 
 const heebo = Heebo({ subsets: ['hebrew', 'latin'], display: 'swap', variable: '--font-heebo' })
-const latin = Outfit({ subsets: ['latin'], display: 'swap', variable: '--font-latin' })
+const latin = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-latin' })
 
 // Full-screen shell with its own fonts, colours and chrome.
 export default function KairosLayout({ children }: { children: ReactNode }) {

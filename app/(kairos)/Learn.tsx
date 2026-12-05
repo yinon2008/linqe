@@ -69,7 +69,7 @@ export function Learn({ ctx, symbol, startId, onClose }: { ctx: Ctx | null; symb
     <Modal title="לימוד שיטות" subtitle="הרעיון, החוקים, ודוגמאות אמיתיות מהגרף — נחש מה קרה ובדוק את עצמך." onClose={onClose} wide>
       <label className="block">
         <span className="eyebrow mb-1.5 block">איזו שיטה ללמוד</span>
-        <select value={id} onChange={(e) => setId(e.target.value)} className="field w-full px-3.5 py-2.5 text-[14px]" style={{ background: '#1c1c1f' }} dir="auto" aria-label="בחירת שיטה">
+        <select value={id} onChange={(e) => setId(e.target.value)} className="field w-full px-3.5 py-2.5 text-[14px]" style={{ background: '#191d25' }} dir="auto" aria-label="בחירת שיטה">
           {STRATEGIES.map((s, i) => (
             <option key={s.id} value={s.id}>
               {String(i + 1).padStart(2, '0')} · {s.name}
@@ -81,10 +81,10 @@ export function Learn({ ctx, symbol, startId, onClose }: { ctx: Ctx | null; symb
 
       <h3 className="mb-2 mt-5 text-[14px] font-semibold">1 · הרעיון</h3>
       {info && <p className="mb-2 text-[13.5px] text-[var(--text)]">{info.tagline}</p>}
-      <ol className="card space-y-2 p-4 text-[13px] leading-relaxed text-[#d4d4d8]">
+      <ol className="card space-y-2 p-4 text-[13px] leading-relaxed text-[#c9cdd6]">
         {strategy.explain.map((line, i) => (
           <li key={i} className="flex gap-3">
-            <span className="mono flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--card-2)] text-[10.5px] text-[var(--dim)]">{i + 1}</span>
+            <span className="mono flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[var(--card-2)] text-[10.5px] text-[var(--dim)]">{i + 1}</span>
             <span>{line}</span>
           </li>
         ))}

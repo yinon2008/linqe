@@ -17,7 +17,7 @@ export function Modal({ title, subtitle, onClose, children, wide }: { title: str
   }, [onClose])
   return (
     <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`glass pop flex max-h-[88vh] w-full flex-col rounded-t-[28px] sm:rounded-[28px] ${wide ? 'sm:max-w-[760px]' : 'sm:max-w-[560px]'}`} style={{ background: '#151517' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`glass pop flex max-h-[88vh] w-full flex-col rounded-t-lg sm:rounded-lg ${wide ? 'sm:max-w-[760px]' : 'sm:max-w-[560px]'}`} style={{ background: '#11141a' }}>
         <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
           <div>
             <h2 className="text-[18px] font-semibold">{title}</h2>
@@ -84,7 +84,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
       <ol className="space-y-3">
         {STEPS.map((s, i) => (
           <li key={i} className="card rise flex gap-3.5 p-4" style={{ animationDelay: `${i * 90}ms` }}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[17px] font-semibold text-[#0b0b0d]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] bg-[var(--accent)] text-[17px] font-semibold text-white">
               {s.icon}
             </span>
             <div>
@@ -94,7 +94,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ol>
-      <p className="mt-4 rounded-xl border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#f2d9a0]">
+      <p className="mt-4 rounded border border-[rgba(242,196,109,0.25)] bg-[rgba(242,196,109,0.07)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#e9c988]">
         זה כלי ניתוח, לא ייעוץ השקעות. סטאפ הוא לא הבטחה לרווח — רוב הסוחרים היומיים מפסידים כסף. ההחלטה והאחריות שלך.
       </p>
       <button onClick={onClose} className="btn btn-primary mt-4 w-full px-4 py-3 text-[15px]">
