@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Analysis, Ctx, Instrument, Strategy } from '@/lib/trader/types'
 import { STRATEGIES, disabledReason } from '@/lib/trader/strategies/index'
@@ -13,9 +13,16 @@ import { PLAIN, splitTerms } from './copy'
 export type Settings = { account: number; riskPct: number }
 
 type Props = {
-  /** Rendered above the verdict and below the strategy list. */
-  top?: ReactNode
-  bottom?: ReactNode
+  /** The buy / do-not-buy card, first thing on the decision tab. */
+  decision?: ReactNode
+  /** The user's own trade, shown under the plan. */
+  trade?: ReactNode
+  /** Market tab content (context and news); the tab is hidden when empty. */
+  market?: ReactNode
+  /** Headlines, shown at the end of the market tab. */
+  news?: ReactNode
+  /** Journal tab content; the tab is hidden when empty. */
+  journal?: ReactNode
   onLearn?: (strategyId: string) => void
   ctx: Ctx | null
   /** 'auto' lets the system show the strongest result; otherwise a strategy id. */
@@ -64,7 +71,7 @@ function T({ children, onTerm }: { children: string; onTerm: (term: string) => v
 
 function Block({ title, hint, children, delay = 0 }: { title: string; hint?: string; children: ReactNode; delay?: number }) {
   return (
-    <section className="rise pt-6" style={{ animationDelay: `${delay}ms` }}>
+    <section className="rise pt-6 first:pt-1" style={{ animationDelay: `${delay}ms` }}>
       <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
         <h3 className="text-[15px] font-medium text-[var(--text)]">{title}</h3>
         {hint && <span className="text-[11.5px] text-[var(--mute)]">{hint}</span>}
@@ -78,7 +85,7 @@ function Ring({ value, color, caption, track = "rgba(255,255,255,0.1)", sub = "v
   const R = 44
   const LEN = 2 * Math.PI * R
   return (
-    <div className="relative h-[112px] w-[112px] shrink-0" role="img" aria-label={`${caption} ${value} מתוך 100`}>
+    <div className="relative h-[84px] w-[84px] shrink-0" role="img" aria-label={`${caption} ${value} מתוך 100`}>
       <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
         <circle cx="56" cy="56" r={R} fill="none" stroke={track} strokeWidth="6" />
         <circle
@@ -95,10 +102,10 @@ function Ring({ value, color, caption, track = "rgba(255,255,255,0.1)", sub = "v
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="mono text-[32px] font-medium leading-none" style={{ color }}>
+        <span className="mono text-[24px] font-semibold leading-none" style={{ color }}>
           {value}
         </span>
-        <span className="mt-1 text-[10.5px]" style={{ color: sub }}>{caption}</span>
+        <span className="mt-1 text-[10px]" style={{ color: sub }}>{caption}</span>
       </div>
     </div>
   )
@@ -160,9 +167,9 @@ function Hero({ copy, shown, showPrices, onTerm }: { copy: HeroCopy; shown: Anal
   // a complete verdict fills the whole card with its colour; waiting states stay quiet
   const tone = copy.color === UP ? 'var(--up)' : copy.color === DOWN ? 'var(--down)' : copy.color === AMBER ? 'var(--amber)' : null
   const soft = 'var(--dim)'
-  const su = tone && shown?.setup && showPrices ? shown.setup : null
   return (
-    <div className="rise overflow-hidden rounded-md p-5" style={{ background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--line)', borderTop: tone ? `2px solid ${tone}` : '1px solid var(--line)' }}>
+    <div className="rise overflow-hidden rounded-md p-4" style={{ background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--line)' }}>
+      <div className="eyebrow mb-3">מה השיטות מזהות על הגרף</div>
       <div className="flex items-center gap-4">
         <Ring value={copy.score} color={tone ?? 'var(--accent)'} caption="מוכנות" sub={soft} />
         <div className="min-w-0">
@@ -171,7 +178,7 @@ function Hero({ copy, shown, showPrices, onTerm }: { copy: HeroCopy; shown: Anal
               {copy.kicker}
             </div>
           )}
-          <h2 className="text-[20px] font-semibold leading-[1.2]" style={{ color: tone ?? 'var(--text)' }}>
+          <h2 className="text-[18px] font-semibold leading-[1.25]" style={{ color: tone ?? 'var(--text)' }}>
             <T onTerm={onTerm}>{copy.title}</T>
           </h2>
         </div>
@@ -180,24 +187,6 @@ function Hero({ copy, shown, showPrices, onTerm }: { copy: HeroCopy; shown: Anal
         <p className="mt-4 text-[13.5px] leading-relaxed" style={{ color: 'var(--dim)' }}>
           <T onTerm={onTerm}>{copy.body}</T>
         </p>
-      )}
-      {su && (
-        <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
-          {[
-            ['כניסה', su.entry],
-            ['סטופ', su.stop],
-            ['יעד 1', su.targets[0]],
-          ].map(([name, v]) => (
-            <div key={name as string}>
-              <div className="text-[11.5px]" style={{ color: soft }}>
-                {name}
-              </div>
-              <div className="mono mt-0.5 text-[16px] font-semibold" dir="ltr" style={{ textAlign: 'right' }}>
-                {price(v as number)}
-              </div>
-            </div>
-          ))}
-        </div>
       )}
     </div>
   )
@@ -517,13 +506,28 @@ function StrategyList({ ctx, all, strategyId, onStrategy, simple }: { ctx: Ctx |
   )
 }
 
-export default function Panel({ top, bottom, onLearn, ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
+type Tab = 'main' | 'market' | 'methods' | 'journal'
+
+export default function Panel({ decision, trade, market, news, journal, onLearn, ctx, strategyId, onStrategy, all, verdict, pulse, shown, instrument, settings, onSettings, showPrices, simple, onTerm }: Props) {
   const strategy = shown ? STRATEGIES.find((s) => s.id === shown.strategyId) : undefined
   const box = useRef<HTMLElement>(null)
-  // a new symbol or strategy starts from the top, where the verdict is
+  const [tab, setTab] = useState<Tab>('main')
+  const setups = (all?.results ?? []).filter((r) => r.status === 'setup').length
+  const tabs: { id: Tab; name: string; n?: number }[] = [{ id: 'main', name: 'החלטה' }]
+  if (market) tabs.push({ id: 'market', name: 'שוק' })
+  tabs.push({ id: 'methods', name: 'שיטות', n: setups })
+  if (journal) tabs.push({ id: 'journal', name: 'יומן' })
+  const active: Tab = tabs.some((t) => t.id === tab) ? tab : 'main'
+  // a new symbol, strategy or tab starts from the top
   useEffect(() => {
     box.current?.scrollTo({ top: 0 })
-  }, [instrument.symbol, strategyId])
+  }, [instrument.symbol, strategyId, active])
+  // choosing a method shows its result, which lives on the decision tab
+  const pick = (id: string) => {
+    onStrategy(id)
+    setTab('main')
+  }
+  const show = (id: Tab) => (active === id ? undefined : 'hidden')
   return (
     <aside ref={box} className="scroll flex w-full flex-col [&>*]:shrink-0 lg:h-full lg:overflow-y-auto lg:pl-1">
       {!ctx ? (
@@ -534,49 +538,75 @@ export default function Panel({ top, bottom, onLearn, ctx, strategyId, onStrateg
         </div>
       ) : (
         <>
-          {top}
-          <Hero key={`${strategyId}-${shown?.strategyId}-${shown?.status}`} copy={heroFor(strategyId, verdict, shown)} shown={shown} showPrices={showPrices} onTerm={onTerm} />
+          <div className="tabs" role="tablist" aria-label="חלקי הניתוח">
+            {tabs.map((t) => (
+              <button key={t.id} role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}>
+                {t.name}
+                {t.n ? <span className="tabs-n mono">{t.n}</span> : null}
+              </button>
+            ))}
+          </div>
 
-          {strategy && shown && (
-            <div className="rise mt-3 flex items-center justify-between gap-2 px-1 text-[12.5px]">
-              <span className="text-[var(--dim)]">
-                מוצג על הגרף: <span className="font-bold text-[var(--text)]" dir="auto">{strategy.name}</span>
-              </span>
-              {strategyId !== 'auto' && (
-                <button onClick={() => onStrategy('auto')} className="text-[var(--cyan)] hover:underline">
-                  חזרה לסריקה אוטומטית
-                </button>
-              )}
+          <div className={show('main')}>
+            {decision}
+            <Hero key={`${strategyId}-${shown?.strategyId}-${shown?.status}`} copy={heroFor(strategyId, verdict, shown)} shown={shown} showPrices={showPrices} onTerm={onTerm} />
+
+            {strategy && shown && (
+              <div className="rise mt-2.5 flex items-center justify-between gap-2 px-1 text-[12.5px]">
+                <span className="text-[var(--dim)]">
+                  מוצג על הגרף: <span className="font-semibold text-[var(--text)]" dir="auto">{strategy.name}</span>
+                </span>
+                {strategyId !== 'auto' ? (
+                  <button onClick={() => onStrategy('auto')} className="text-[var(--cyan)] hover:underline">
+                    חזרה לסריקה אוטומטית
+                  </button>
+                ) : (
+                  <button onClick={() => setTab('methods')} className="text-[var(--cyan)] hover:underline">
+                    כל השיטות
+                  </button>
+                )}
+              </div>
+            )}
+
+            {shown && <Plan a={shown} instrument={instrument} settings={settings} onSettings={onSettings} showPrices={showPrices} simple={simple} onTerm={onTerm} />}
+            {trade && <div className="pt-6">{trade}</div>}
+            {shown && <Checklist a={shown} onTerm={onTerm} />}
+            {shown && <Risks a={shown} onTerm={onTerm} />}
+
+            {strategy && (
+              <Block title={`איך עובדת ${strategy.name}`} delay={270}>
+                <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#c9cdd6]">
+                  {strategy.explain.map((line, i) => (
+                    <li key={i} className="flex gap-2.5">
+                      <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{i + 1}</span>
+                      <span>
+                        <T onTerm={onTerm}>{line.replace(/^\s*\d+[.)]\s*/, '')}</T>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {onLearn && (
+                  <button onClick={() => onLearn(strategy.id)} className="btn mt-2 w-full px-4 py-2.5 text-[13px] font-medium">
+                    למד את השיטה עם דוגמאות אמיתיות
+                  </button>
+                )}
+              </Block>
+            )}
+          </div>
+
+          {market && (
+            <div className={show('market')}>
+              {market}
+              {pulse && pulse.factors.length > 0 && <PulseMeter pulse={pulse} simple={simple} />}
+              {news}
             </div>
           )}
 
-          {pulse && pulse.factors.length > 0 && <PulseMeter pulse={pulse} simple={simple} />}
-          {shown && <Plan a={shown} instrument={instrument} settings={settings} onSettings={onSettings} showPrices={showPrices} simple={simple} onTerm={onTerm} />}
-          {shown && <Checklist a={shown} onTerm={onTerm} />}
-          {shown && <Risks a={shown} onTerm={onTerm} />}
+          <div className={show('methods')}>
+            <StrategyList ctx={ctx} all={all} strategyId={strategyId} onStrategy={pick} simple={simple} />
+          </div>
 
-          {strategy && (
-            <Block title={`איך עובדת ${strategy.name}`} delay={270}>
-              <ol className="card space-y-2 p-3.5 text-[13px] leading-relaxed text-[#c9cdd6]">
-                {strategy.explain.map((line, i) => (
-                  <li key={i} className="flex gap-2.5">
-                    <span className="mono mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[var(--card-2)] text-[11px] text-[var(--dim)]">{i + 1}</span>
-                    <span>
-                      <T onTerm={onTerm}>{line.replace(/^\s*\d+[.)]\s*/, '')}</T>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-                          {onLearn && (
-                <button onClick={() => onLearn(strategy.id)} className="btn mt-2 w-full px-4 py-2.5 text-[13px] font-medium">
-                  למד את השיטה עם דוגמאות אמיתיות
-                </button>
-              )}
-            </Block>
-          )}
-
-          {bottom}
-          <StrategyList ctx={ctx} all={all} strategyId={strategyId} onStrategy={onStrategy} simple={simple} />
+          {journal && <div className={show('journal')}>{journal}</div>}
         </>
       )}
 

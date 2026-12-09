@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Annotation, Candle, Setup, Timeframe } from '@/lib/trader/types'
-import { nyParts } from '@/lib/trader/time'
+import { isRth, nyParts, RTH_OPEN } from '@/lib/trader/time'
 import { TWO_POINT, fibPrices, hitTest, measure, setEnd, shift, snapPrice, timeOfX, xOfTime } from '@/lib/trader/drawings'
 import type { Drawing, Point, Tool } from '@/lib/trader/drawings'
 
@@ -34,6 +34,8 @@ type Props = {
   onToolDone?: () => void
   /** Snap new points to the nearest open, high, low or close. */
   magnet?: boolean
+  /** Shade pre-market and after-hours candles (stocks and ETFs on intraday timeframes). */
+  sessions?: boolean
 }
 
 type Draft = { type: 'trend' | 'ray' | 'rect' | 'fib' | 'measure'; a: Point; b: Point; placing: boolean; x: number; y: number }
@@ -56,6 +58,36 @@ const BASE = {
 const AXIS_W = 74
 const AXIS_H = 24
 const PAD_T = 10
+const TAG_H = 20
+
+/**
+ * Stack boxes of height h vertically so none overlap, keeping each as close as possible to its own y.
+ * Boxes above `fixed` (a box that must not move, given as its top and bottom) grow upward from it,
+ * the rest grow downward. Returns the centre y of every box, in the order given.
+ */
+function spread(ys: number[], h: number, fixed: { top: number; bottom: number } | null): number[] {
+  const out = ys.slice()
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a] - ys[b])
+  const mid = fixed ? (fixed.top + fixed.bottom) / 2 : -Infinity
+  let limit = fixed ? fixed.top - 1 : Infinity
+  for (let k = order.length - 1; k >= 0; k--) {
+    const i = order[k]
+    if (ys[i] >= mid) continue
+    const bottom = Math.min(ys[i] + h / 2, limit)
+    out[i] = bottom - h / 2
+    limit = bottom - h - 1
+  }
+  limit = fixed ? fixed.bottom + 1 : -Infinity
+  for (const i of order) {
+    if (ys[i] < mid) continue
+    const top = Math.max(ys[i] - h / 2, limit)
+    out[i] = top + h / 2
+    limit = top + h + 1
+  }
+  return out
+}
+
+const compact = (v: number) => (v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v)))
 
 const lum = (hex: string) => {
   const n = parseInt(hex.slice(1), 16)
@@ -96,14 +128,19 @@ function fmtPrice(p: number): string {
   return p.toLocaleString('en-US', { minimumFractionDigits: a >= 1000 ? 1 : 2, maximumFractionDigits: a >= 1000 ? 1 : 2 })
 }
 
-export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors, volume, title, tool = 'cursor', drawings = NO_DRAWINGS, onDrawings, onToolDone, magnet }: Props) {
+export default function Chart({ candles, annotations, setup, hasTime, showPrices, tf, resetKey, watermark, closeAt, colors, volume, title, tool = 'cursor', drawings = NO_DRAWINGS, onDrawings, onToolDone, magnet, sessions }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const view = useRef({ from: 0, to: 100 })
   const cross = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; y: number; from: number; to: number; shift: number } | null>(null)
-  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet })
-  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet }
+  const props = useRef({ candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet, sessions })
+  props.current = { candles, annotations, setup, hasTime, showPrices, tf, watermark, closeAt, colors, volume, title, tool, drawings, onDrawings, onToolDone, magnet, sessions }
+  /** True when the newest candle is scrolled out of view: shows the "back to now" button. */
+  const [away, setAway] = useState(false)
+  const awayRef = useRef(false)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ d: number; from: number; to: number; cx: number } | null>(null)
   const geo = useRef<Geo | null>(null)
   const draft = useRef<Draft | null>(null)
   const selected = useRef<string | null>(null)
@@ -117,8 +154,29 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
 
   const resetView = () => {
     const n = props.current.candles.length
-    const to = n + 8
-    view.current = { from: Math.max(-2, to - 140), to }
+    // room on the right for the plan box and the line labels
+    // a narrow chart (phone) shows fewer candles so each one stays readable
+    const w = (wrapRef.current?.clientWidth ?? 900) - AXIS_W
+    const count = Math.round(Math.min(140, Math.max(60, w / 6.5)))
+    const to = n + Math.round(count * 0.12)
+    view.current = { from: Math.max(-2, to - count), to }
+  }
+  const clamp = (from: number, to: number) => {
+    const n = props.current.candles.length
+    const count = Math.min(Math.max(to - from, 15), Math.max(n + 40, 60))
+    let f = from
+    if (f + count > n + count * 0.6) f = n + count * 0.6 - count
+    if (f < -count * 0.6) f = -count * 0.6
+    view.current = { from: f, to: f + count }
+  }
+  /** Zoom around the middle of what is on screen; k below 1 zooms in. */
+  const zoomBy = (k: number) => {
+    const { from, to } = view.current
+    const n = props.current.candles.length
+    // keep the newest candle anchored when it is in view, otherwise the centre
+    const at = to >= n ? Math.min(to, n) : (from + to) / 2
+    clamp(at - (at - from) * k, at + (to - at) * k)
+    schedule()
   }
 
   const draw = () => {
@@ -195,6 +253,63 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     geo.current = { from, barW, lo, hi, plotW, plotH, times, span }
     const Y = (p: number) => PAD_T + ((hi - p) / (hi - lo)) * plotH
 
+    const wm = props.current.watermark
+    if (wm) {
+      g.save()
+      g.font = `700 ${Math.round(Math.min(110, Math.max(44, plotW / 8)))}px ${font.current}`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = light ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.032)'
+      g.fillText(wm, plotW / 2, PAD_T + plotH / 2)
+      g.restore()
+    }
+
+    // pre-market and after-hours get a tinted background, and every new day a separator
+    const intraday = ht && frame !== '1d'
+    if (intraday && props.current.sessions) {
+      const kindOf = (i: number) => {
+        if (i < i0 || i > i1 || isRth(cs[i].t)) return ''
+        const p = nyParts(cs[i].t)
+        return (p.minutes < RTH_OPEN ? 'pre' : 'post') + p.date
+      }
+      let run = -1
+      let runKind = ''
+      for (let i = i0; i <= i1 + 1; i++) {
+        const k = kindOf(i)
+        if (k === runKind) continue
+        if (runKind) {
+          const x1 = Math.max(0, X(run) - barW / 2)
+          const x2 = Math.min(plotW, X(i - 1) + barW / 2)
+          g.fillStyle = light ? 'rgba(40,60,110,0.05)' : 'rgba(110,135,190,0.055)'
+          g.fillRect(x1, PAD_T, x2 - x1, plotH)
+          if (x2 - x1 >= 78) {
+            g.save()
+            g.font = '11px ' + font.current
+            g.fillStyle = rgba(light ? '#3b4252' : '#9ba1ad', 0.75)
+            g.textAlign = 'center'
+            g.textBaseline = 'top'
+            label(g, runKind.startsWith('pre') ? 'טרום-מסחר' : 'אחרי המסחר', (x1 + x2) / 2, PAD_T + plotH - 17)
+            g.restore()
+          }
+        }
+        run = i
+        runKind = k
+      }
+    }
+    if (intraday) {
+      g.strokeStyle = light ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.13)'
+      g.setLineDash([3, 4])
+      g.beginPath()
+      for (let i = Math.max(1, i0); i <= i1; i++) {
+        if (nyParts(cs[i].t).date === nyParts(cs[i - 1].t).date) continue
+        const x = Math.round(X(i) - barW / 2) + 0.5
+        g.moveTo(x, PAD_T)
+        g.lineTo(x, PAD_T + plotH)
+      }
+      g.stroke()
+      g.setLineDash([])
+    }
+
     // grid + price axis
     const step = niceStep((hi - lo) / 7)
     g.textBaseline = 'middle'
@@ -264,14 +379,17 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     if (su) {
       const x0 = Math.max(0, X(n - 1) + barW)
       const ye = Y(su.entry)
-      g.fillStyle = rgba(C.down, 0.1)
+      g.fillStyle = rgba(C.down, 0.13)
       g.fillRect(x0, Math.min(ye, Y(su.stop)), plotW - x0, Math.abs(Y(su.stop) - ye))
-      g.fillStyle = rgba(C.up, 0.1)
+      g.fillStyle = rgba(C.up, 0.13)
       const yt = Y(su.targets[su.targets.length - 1])
       g.fillRect(x0, Math.min(ye, yt), plotW - x0, Math.abs(yt - ye))
     }
 
-    const bw = Math.max(1, Math.floor(barW * 0.72))
+    // odd body widths keep the wick exactly in the middle of the body
+    let bw = Math.max(1, Math.floor(barW * 0.72))
+    if (bw > 1 && bw % 2 === 0) bw -= 1
+    const half = (bw - 1) / 2
     // volume columns: bottom sixth of the plot, scaled to the tallest one in view
     if (props.current.volume) {
       let vmax = 0
@@ -283,7 +401,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
           if (!k.v) continue
           const h = Math.max(1, (k.v / vmax) * vh)
           g.fillStyle = rgba(k.c >= k.o ? C.up : C.down, 0.3)
-          g.fillRect(Math.round(X(i) - bw / 2), PAD_T + plotH - h, bw, h)
+          g.fillRect(Math.round(X(i)) - half, Math.round(PAD_T + plotH - h), bw, Math.ceil(h))
         }
       }
     }
@@ -292,11 +410,12 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     for (let i = i0; i <= i1; i++) {
       const k = cs[i]
       const up = k.c >= k.o
-      const x = X(i)
+      const x = Math.round(X(i))
       g.fillStyle = up ? C.up : C.down
-      g.fillRect(Math.round(x), Math.round(Y(k.h)), 1, Math.max(1, Math.round(Y(k.l) - Y(k.h))))
-      const top = Y(Math.max(k.o, k.c))
-      g.fillRect(Math.round(x - bw / 2), top, bw, Math.max(1, Y(Math.min(k.o, k.c)) - top))
+      const yh = Math.round(Y(k.h))
+      g.fillRect(x, yh, 1, Math.max(1, Math.round(Y(k.l)) - yh))
+      const top = Math.round(Y(Math.max(k.o, k.c)))
+      g.fillRect(x - half, top, bw, Math.max(1, Math.round(Y(Math.min(k.o, k.c))) - top))
     }
 
     // last price: dotted glowing line
@@ -314,6 +433,8 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       g.restore()
     }
 
+    // names of horizontal lines, drawn together at the right edge so they never sit on top of each other
+    const pills: { y: number; color: string; text: string; strong?: boolean }[] = []
     // series, lines, hlines, markers
     for (const a of anns) {
       if (a.type === 'series') {
@@ -351,12 +472,7 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
         g.lineTo(plotW, y)
         g.stroke()
         g.setLineDash([])
-        if (a.label) {
-          g.fillStyle = rgba(a.color, 1)
-          g.textAlign = 'left'
-          g.textBaseline = 'bottom'
-          label(g, a.label, Math.max(4, X(a.i1) + 4), y - 3)
-        }
+        if (a.label) pills.push({ y, color: a.color, text: sp && plotW >= 460 ? `${a.label}  ‎${fmtPrice(a.price)}` : a.label })
       }
     }
     for (const a of anns) {
@@ -405,10 +521,8 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
         g.lineTo(plotW, y)
         g.stroke()
         g.setLineDash([])
-        g.fillStyle = color
-        g.textAlign = 'right'
-        g.textBaseline = 'bottom'
-        label(g, name, plotW - 6, y - 3)
+        const d = su.entry ? (p - su.entry) / su.entry : 0
+        pills.push({ y, color, strong: true, text: p === su.entry || !sp ? name : `${name}  ‎${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(2)}%‎` })
         tags.push({ y, color, text: sp ? fmtPrice(p) : name })
       }
     }
@@ -525,26 +639,76 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       for (const d of props.current.drawings) one(mv && mv.orig.id === d.id ? mv.now : d, d.id === selected.current)
       if (draft.current) one(draft.current, draft.current.placing)
     }
+    {
+      const seen = pills.filter((t) => t.y >= PAD_T && t.y <= PAD_T + plotH)
+      const ys = spread(seen.map((t) => t.y), 18, null)
+      g.font = '11.5px ' + font.current
+      g.textBaseline = 'middle'
+      seen.forEach((t, i) => {
+        const w = Math.ceil(g.measureText(t.text).width) + 12
+        const x = plotW - 5 - w
+        const y = ys[i]
+        g.fillStyle = rgba(C.bg, 0.9)
+        g.beginPath()
+        g.roundRect(x, y - 9, w, 18, 3)
+        g.fill()
+        if (t.strong) {
+          g.strokeStyle = rgba(t.color, 0.6)
+          g.lineWidth = 1
+          g.beginPath()
+          g.roundRect(x + 0.5, y - 8.5, w - 1, 17, 3)
+          g.stroke()
+        }
+        g.fillStyle = t.strong ? t.color : rgba(t.color, 0.85)
+        g.textAlign = 'right'
+        label(g, t.text, x + w - 6, y + 0.5)
+      })
+      g.font = FONT
+    }
     g.restore()
 
-    // axis tags
+    // axis borders
+    g.strokeStyle = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.1)'
+    g.lineWidth = 1
+    g.beginPath()
+    g.moveTo(plotW + 0.5, 0)
+    g.lineTo(plotW + 0.5, H)
+    g.moveTo(0, PAD_T + plotH + 0.5)
+    g.lineTo(W, PAD_T + plotH + 0.5)
+    g.stroke()
+    if (ht) {
+      g.save()
+      g.font = '10.5px ' + font.current
+      g.fillStyle = C.axis
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      label(g, 'שעון NY', plotW + AXIS_W / 2, H - AXIS_H / 2)
+      g.restore()
+    }
+
+    // axis tags: the live price keeps its place, the others move aside so every number stays readable
     g.textAlign = 'left'
     g.textBaseline = 'middle'
     const last = cs[n - 1]
-    for (const t of tags) {
-      if (t.y < PAD_T - 4 || t.y > PAD_T + plotH + 4) continue
-      g.fillStyle = t.color
-      g.beginPath()
-      g.roundRect(plotW + 1, t.y - 10, AXIS_W - 3, 20, 3)
-      g.fill()
-      g.fillStyle = onTag(t.color)
-      label(g, t.text, plotW + 10, t.y + 0.5)
+    const liveY = Math.min(PAD_T + plotH - 4, Math.max(PAD_T + 4, Y(last.c)))
+    const liveTall = !!props.current.closeAt
+    {
+      const seen = tags.filter((t) => t.y >= PAD_T - 4 && t.y <= PAD_T + plotH + 4)
+      const ys = spread(seen.map((t) => t.y), TAG_H, sp ? { top: liveY - 10, bottom: liveY + (liveTall ? 26 : 10) } : null)
+      seen.forEach((t, i) => {
+        g.fillStyle = t.color
+        g.beginPath()
+        g.roundRect(plotW + 1, ys[i] - 10, AXIS_W - 3, TAG_H, 3)
+        g.fill()
+        g.fillStyle = onTag(t.color)
+        label(g, t.text, plotW + 10, ys[i] + 0.5)
+      })
     }
 
     // live price tag, drawn last so it sits on top; with a countdown to the candle close when live
     if (sp) {
       const col = last.c >= last.o ? C.up : C.down
-      const y = Math.min(PAD_T + plotH - 4, Math.max(PAD_T + 4, Y(last.c)))
+      const y = liveY
       const until = props.current.closeAt
       const left = until ? Math.max(0, Math.round(until - Date.now() / 1000)) : -1
       const tall = left >= 0
@@ -617,23 +781,62 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       parts.push([`${d >= 0 ? '+' : '−'}${fmtPrice(Math.abs(d))} (${d >= 0 ? '+' : '−'}${Math.abs(prev ? (d / prev) * 100 : 0).toFixed(2)}%)`, tone])
       g.textAlign = 'left'
       g.textBaseline = 'top'
-      let total = 0
-      const widths = parts.map(([text, color], i) => {
-        g.font = i === 0 && props.current.title ? '600 ' + FONT : FONT
-        const w = g.measureText(text).width + (color === C.axis ? 4 : 10)
-        total += w
-        return w
-      })
-      g.fillStyle = rgba(C.bg, 0.82)
-      g.fillRect(6, 5, total + 6, 22)
-      let x = 12
-      parts.forEach(([text, color], i) => {
-        g.font = i === 0 && props.current.title ? '600 ' + FONT : FONT
-        g.fillStyle = color
-        g.fillText(text, x, 10)
-        x += widths[i]
-      })
-      g.font = FONT
+      const hasTitle = !!props.current.title
+      const row = (list: [string, string][], y: number, boldFirst: boolean) => {
+        let total = 0
+        const widths = list.map(([text, color], i) => {
+          g.font = i === 0 && boldFirst ? '600 ' + FONT : FONT
+          const w = g.measureText(text).width + (color === C.axis ? 4 : 10)
+          total += w
+          return w
+        })
+        if (total + 18 > plotW) return false
+        g.fillStyle = rgba(C.bg, 0.82)
+        g.fillRect(6, y - 5, total + 6, 21)
+        let x = 12
+        list.forEach(([text, color], i) => {
+          g.font = i === 0 && boldFirst ? '600 ' + FONT : FONT
+          g.fillStyle = color
+          g.fillText(text, x, y)
+          x += widths[i]
+        })
+        g.font = FONT
+        return true
+      }
+      // on a narrow chart the line drops the change, then the title, so it is never cut off
+      const head = parts.slice(0, hasTitle ? 1 : 0)
+      const fits: [[string, string][], boolean][] = [
+        [parts, hasTitle],
+        [parts.slice(0, -1), hasTitle],
+        [parts.slice(head.length, -1), false],
+        [[...head, ...parts.slice(-3)], hasTitle],
+        [parts.slice(-3), false],
+        [parts.slice(-3, -1), false],
+      ]
+      for (const [list, bold] of fits) if (row(list, 10, bold)) break
+      // second line: every indicator on the chart with its value at this candle
+      const ind: [string, string][] = []
+      const used: Record<string, boolean> = {}
+      for (const a of anns) {
+        if (a.type !== 'series' || !a.label || used[a.label]) continue
+        used[a.label] = true
+        let v: number | null | undefined = null
+        for (let j = Math.min(hover, a.values.length - 1); j >= 0 && j >= hover - 2 && v == null; j--) v = a.values[j]
+        ind.push([a.label, a.color])
+        ind.push([v == null ? '—' : fmtPrice(v), a.color])
+      }
+      if (props.current.volume && k.v) {
+        ind.push(['Vol', C.axis])
+        ind.push([compact(k.v), tone])
+      }
+      if (ind.length) {
+        for (let m = ind.length; m >= 2 && !row(ind.slice(0, m), 31, false); m -= 2);
+      }
+    }
+    const nowAway = to < n - 1
+    if (nowAway !== awayRef.current) {
+      awayRef.current = nowAway
+      setAway(nowAway)
     }
   }
 
@@ -668,14 +871,6 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     font.current = getComputedStyle(wrap).fontFamily || font.current
     const ro = new ResizeObserver(schedule)
     ro.observe(wrap)
-    const clamp = (from: number, to: number) => {
-      const n = props.current.candles.length
-      const count = Math.min(Math.max(to - from, 15), Math.max(n + 40, 60))
-      let f = from
-      if (f + count > n + count * 0.6) f = n + count * 0.6 - count
-      if (f < -count * 0.6) f = -count * 0.6
-      view.current = { from: f, to: f + count }
-    }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = canvas.getBoundingClientRect()
@@ -735,6 +930,18 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       canvas.setPointerCapture(e.pointerId)
       const { x, y } = at(e)
       const q = geo.current
+      pointers.current.set(e.pointerId, { x, y })
+      if (pointers.current.size === 2) {
+        // two fingers: pinch to zoom, whatever one finger had started is dropped
+        const [a, b] = Array.from(pointers.current.values())
+        pinch.current = { d: Math.max(20, Math.abs(a.x - b.x)), from: view.current.from, to: view.current.to, cx: (a.x + b.x) / 2 }
+        drag.current = null
+        ydrag.current = null
+        moving.current = null
+        if (draft.current && draft.current.placing) draft.current = null
+        cross.current = null
+        return
+      }
       if (q && x > q.plotW) {
         ydrag.current = { y, k: yv.current.k }
         return
@@ -773,6 +980,16 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
     const onMove = (e: PointerEvent) => {
       const { x, y } = at(e)
       const q = geo.current
+      if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x, y })
+      const pz = pinch.current
+      if (pz && q && pointers.current.size >= 2) {
+        const [a, b] = Array.from(pointers.current.values())
+        const k = pz.d / Math.max(20, Math.abs(a.x - b.x))
+        const anchor = pz.from + (pz.cx / q.plotW) * (pz.to - pz.from)
+        clamp(anchor - (anchor - pz.from) * k, anchor + (pz.to - anchor) * k)
+        schedule()
+        return
+      }
       if (ydrag.current) {
         yv.current.k = Math.min(8, Math.max(0.15, ydrag.current.k * Math.exp((y - ydrag.current.y) * 0.006)))
       } else if (draft.current && draft.current.placing) {
@@ -800,6 +1017,12 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       schedule()
     }
     const onUp = (e: PointerEvent) => {
+      pointers.current.delete(e.pointerId)
+      if (pinch.current) {
+        if (pointers.current.size < 2) pinch.current = null
+        schedule()
+        return
+      }
       ydrag.current = null
       drag.current = null
       const d = draft.current
@@ -815,7 +1038,8 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
       }
       schedule()
     }
-    const onLeave = () => {
+    const onLeave = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
       cross.current = null
       schedule()
     }
@@ -863,8 +1087,44 @@ export default function Chart({ candles, annotations, setup, hasTime, showPrices
   }, [])
 
   return (
-    <div ref={wrapRef} dir="ltr" className="relative h-full w-full overflow-hidden">
+    <div ref={wrapRef} dir="ltr" className="group relative h-full w-full overflow-hidden">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-crosshair" style={{ touchAction: 'none' }} />
+      <div className="chartnav" style={{ left: `calc(50% - ${AXIS_W / 2}px)`, transform: 'translateX(-50%)', bottom: AXIS_H + 10 }}>
+        <button type="button" onClick={() => zoomBy(1.3)} title="הרחק (פחות פירוט)" aria-label="הרחק">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 12h12" /></svg>
+        </button>
+        <button type="button" onClick={() => zoomBy(1 / 1.3)} title="קרב (יותר פירוט)" aria-label="קרב">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 12h12M12 6v12" /></svg>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            yv.current = { k: 1, shift: 0 }
+            resetView()
+            schedule()
+          }}
+          title="איפוס התצוגה"
+          aria-label="איפוס התצוגה"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 5v5h5" /></svg>
+        </button>
+        {away && (
+          <button
+            type="button"
+            className="chartnav-now"
+            onClick={() => {
+              const count = view.current.to - view.current.from
+              const to = props.current.candles.length + Math.round(count * 0.12)
+              view.current = { from: to - count, to }
+              schedule()
+            }}
+            title="חזרה לנר האחרון"
+          >
+            לנר האחרון
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l6 6-6 6M17 6v12" /></svg>
+          </button>
+        )}
+      </div>
     </div>
   )
 }

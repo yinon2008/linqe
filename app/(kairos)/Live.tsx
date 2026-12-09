@@ -8,13 +8,13 @@ import { getStrategy } from '@/lib/trader/strategies/index'
 export function DecisionCard({ d }: { d: Decision }) {
   const failed = d.checks.filter((c) => !c.ok).length
   return (
-    <section className="rise mb-3 overflow-hidden rounded-md" style={d.buy ? { background: 'var(--accent)', color: '#0a0c10' } : { background: 'var(--card)', border: '1px solid var(--line-strong)' }} aria-label="החלטת המערכת">
+    <section className="rise mb-3 overflow-hidden rounded-md" style={{ background: 'var(--card)', border: '1px solid var(--line-strong)', borderTop: `3px solid ${d.buy ? 'var(--up)' : 'var(--down)'}` }} aria-label="החלטת המערכת">
       <div className="px-5 pb-3 pt-4">
         <div className="text-[11.5px] font-medium" style={{ opacity: 0.65 }}>
           לפי חוקי המערכת, עכשיו
         </div>
         <div className="mt-0.5 flex items-baseline justify-between gap-3">
-          <h2 className="text-[30px] font-bold leading-tight tracking-tight" style={d.buy ? undefined : { color: 'var(--down)' }}>
+          <h2 className="text-[30px] font-bold leading-tight tracking-tight" style={{ color: d.buy ? 'var(--up)' : 'var(--down)' }}>
             {d.buy ? 'לקנות' : 'לא לקנות'}
           </h2>
           <span className="text-[12px]" style={{ opacity: 0.7 }}>
@@ -25,10 +25,10 @@ export function DecisionCard({ d }: { d: Decision }) {
       <ul className="space-y-1.5 px-5 pb-4 text-[12.5px] leading-snug">
         {d.checks.map((c, i) => (
           <li key={i} className="flex gap-2">
-            <span className="mt-[1px] w-3 shrink-0 font-bold" style={{ color: d.buy ? '#0a0c10' : c.ok ? 'var(--up)' : 'var(--down)' }}>
+            <span className="mt-[1px] w-3 shrink-0 font-bold" style={{ color: c.ok ? 'var(--up)' : 'var(--down)' }}>
               {c.ok ? '✓' : '✕'}
             </span>
-            <span style={d.buy ? undefined : { color: c.ok ? 'var(--dim)' : 'var(--text)' }}>{c.text}</span>
+            <span style={{ color: c.ok ? 'var(--dim)' : 'var(--text)' }}>{c.text}</span>
           </li>
         ))}
       </ul>

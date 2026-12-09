@@ -31,7 +31,7 @@ export function NewsCard({ symbol }: { symbol: string }) {
   if (!items || items.length === 0) return null
   const fresh = items.some((i) => Date.now() / 1000 - i.t < 6 * 3600)
   return (
-    <section className="card rise mt-3 p-4" aria-label="חדשות">
+    <section className="card rise mt-6 p-4" aria-label="חדשות">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-[14px] font-semibold">
           חדשות על <span dir="ltr">{symbol}</span>

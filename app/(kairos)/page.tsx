@@ -19,6 +19,7 @@ import { Learn } from './Learn'
 import { MyTrade } from './MyTrade'
 import { ChartLook, DEFAULT_COLORS, validColors } from './ChartLook'
 import { Indicators } from './Indicators'
+import { ChartHelp } from './ChartHelp'
 import { DrawToolbar } from './DrawToolbar'
 import { cleanDrawings } from '@/lib/trader/drawings'
 import type { Drawing, Tool } from '@/lib/trader/drawings'
@@ -61,12 +62,12 @@ const DEFAULT: Instrument = findInstrument('QQQ') as Instrument
 function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-[3px] bg-[var(--accent)]" aria-hidden>
-        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="#0a0c10" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[var(--accent)]" aria-hidden>
+        <svg viewBox="0 0 24 24" className="h-[15px] w-[15px]" fill="none" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 4v16M7 12.5 16 4M10.5 9.5 17 20" />
         </svg>
       </span>
-      <span className="brand text-[15px] font-semibold">KAIROS</span>
+      <span className="brand text-[14px] font-semibold">KAIROS</span>
     </div>
   )
 }
@@ -114,7 +115,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="min-w-0">
       <div className="eyebrow">{label}</div>
-      <div className="mono mt-1 truncate text-[15px] font-medium" dir="ltr" style={{ textAlign: 'right' }}>
+      <div className="mono mt-1 whitespace-nowrap text-[14px] font-medium" dir="ltr" style={{ textAlign: 'right' }}>
         {children}
       </div>
     </div>
@@ -583,6 +584,7 @@ export default function TraderPage() {
     <>
       <Indicators flags={overlays} onChange={pickOverlays} />
       <ChartLook colors={chartColors} onChange={pickColors} />
+      <ChartHelp />
       <button
         onClick={() => setBigChart((b) => !b)}
         aria-pressed={bigChart}
@@ -605,52 +607,54 @@ export default function TraderPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="relative z-20 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-1 pt-4 lg:px-6">
+      <header className="appbar relative z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 lg:px-6">
         <Logo />
-        <div className="seg mr-2" role="group" aria-label="רמת פירוט">
-          <button onClick={() => setSimple(true)} aria-pressed={simple}>
-            תצוגה פשוטה
-          </button>
-          <button onClick={() => setSimple(false)} aria-pressed={!simple}>
-            תצוגה מקצועית
-          </button>
-        </div>
-        <div className="mr-auto flex flex-wrap items-center gap-2">
+        <nav className="navrow order-last flex w-full items-center gap-0.5 overflow-x-auto md:order-none md:w-auto md:flex-wrap md:overflow-visible lg:mr-3" aria-label="כלים">
           {!image && (
-            <button onClick={() => setBudget(true)} className="btn px-4 py-2 text-[13px] font-medium" title="מניות מתאימות לתקציב ולזמן שלך, עם תוצאות עבר">
+            <button onClick={() => setBudget(true)} className="navbtn" title="מניות מתאימות לתקציב ולזמן שלך, עם תוצאות עבר">
               תכנון לפי תקציב
             </button>
           )}
           {!image && ctx && (
-            <button onClick={() => setScore(true)} className="btn px-4 py-2 text-[13px] font-medium" title="בדיקת עבר של כל השיטות על המניה שעל המסך">
+            <button onClick={() => setScore(true)} className="navbtn" title="בדיקת עבר של כל השיטות על המניה שעל המסך">
               אילו שיטות עובדות
             </button>
           )}
-          {!image && <AlertsButton on={alertsOn} onToggle={toggleAlerts} symbol={symbolNow} price={price ?? null} levels={levelsNow} onLevels={setLevels} />}
           {!image && (
-            <button onClick={() => setRadar(true)} className="btn px-4 py-2 text-[13px] font-medium" title="סריקת נכסים פופולריים בכל השיטות">
+            <button onClick={() => setRadar(true)} className="navbtn" title="סריקת נכסים פופולריים בכל השיטות">
               רדאר שוק
             </button>
           )}
-          <button onClick={() => setLearn(shown?.strategyId ?? 'ema')} className="btn px-4 py-2 text-[13px] font-medium" title="לימוד עצמי של כל שיטה עם דוגמאות אמיתיות">
+          <button onClick={() => setLearn(shown?.strategyId ?? 'ema')} className="navbtn" title="לימוד עצמי של כל שיטה עם דוגמאות אמיתיות">
             לימוד שיטות
           </button>
-          <button onClick={() => setGlossary({ focus: null })} className="btn px-4 py-2 text-[13px] font-medium" title="הסבר על כל המונחים">
+          <button onClick={() => setGlossary({ focus: null })} className="navbtn" title="הסבר על כל המונחים">
             מילון מושגים
           </button>
+        </nav>
+        <div className="mr-auto flex flex-wrap items-center gap-2">
+          <div className="seg" role="group" aria-label="רמת פירוט">
+            <button onClick={() => setSimple(true)} aria-pressed={simple} title="יותר הסברים, פחות מספרים">
+              פשוט
+            </button>
+            <button onClick={() => setSimple(false)} aria-pressed={!simple} title="פחות הסברים, יותר נתונים">
+              מקצועי
+            </button>
+          </div>
+          {!image && <AlertsButton on={alertsOn} onToggle={toggleAlerts} symbol={symbolNow} price={price ?? null} levels={levelsNow} onLevels={setLevels} />}
           <button
             onClick={() => {
               setPasted(null)
               setImportOpen(true)
             }}
-            className="btn btn-primary px-4 py-2 text-[13px]"
+            className="btn btn-primary h-[32px] px-3.5 text-[12.5px]"
           >
             פתיחת מניה / צילום
           </button>
         </div>
       </header>
 
-      <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:gap-4 lg:overflow-hidden lg:px-6 lg:pb-6 lg:pt-3">
+      <main className="scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:gap-3 lg:overflow-hidden lg:px-6 lg:pb-4 lg:pt-3">
         <section className={bigChart ? 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#0a0c10]' : 'card flex shrink-0 flex-col overflow-hidden lg:order-2 lg:min-w-0 lg:flex-1'}>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--line)] px-3 py-2">
             {image ? (
@@ -760,6 +764,8 @@ export default function TraderPage() {
                     tf={ctx.tf}
                     resetKey={image ? `img-${image.candles.length}-${image.calibrated}` : `${data?.instrument.symbol}-${data?.tf}`}
                     title={image ? undefined : `${symbolNow} · ${ctx.tf}`}
+                    watermark={image ? undefined : symbolNow}
+                    sessions={!image && (ctx.kind === 'stock' || ctx.kind === 'etf')}
                     tool={tool}
                     magnet={magnet}
                     drawings={drawingsNow}
@@ -790,14 +796,14 @@ export default function TraderPage() {
           </div>
 
           {stats && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[var(--line)] px-5 py-4 md:grid-cols-[1fr_1fr_1fr_1.5fr]">
+            <div className="grid grid-cols-2 gap-x-5 gap-y-3 border-t border-[var(--line)] px-4 py-3 md:grid-cols-[1.3fr_1fr_1fr_1.4fr]">
               <Stat label={tf === '1d' ? 'טווח 20 ימים' : 'טווח היום'}>
                 {px2(stats.low)} – {px2(stats.high)}
               </Stat>
               <Stat label={tf === '1d' ? 'נפח 20 ימים' : 'נפח יום המסחר האחרון'}>{stats.volume > 0 ? compact(stats.volume) : '—'}</Stat>
               <div className="min-w-0">
                 <div className="eyebrow">דופק השוק</div>
-                <div className="mt-1 truncate text-[15px] font-medium" style={{ color: pulseColor }}>
+                <div className="mt-1 truncate text-[14px] font-medium" style={{ color: pulseColor }}>
                   {pulse?.label ?? '—'}
                 </div>
               </div>
@@ -836,33 +842,26 @@ export default function TraderPage() {
 
         <div className="shrink-0 lg:order-1 lg:h-full lg:w-[400px]">
           <Panel
-            top={
-              <>
-                {decision && <DecisionCard d={decision} />}
-                {!image && <ContextCard symbol={symbolNow} />}
-                <MyTrade
-                  key={symbolNow}
-                  symbol={symbolNow}
-                  price={image ? null : (price ?? null)}
-                  position={myPos}
-                  setup={shown?.status === 'setup' ? shown.setup : null}
-                  systemDir={systemDir}
-                  closed={closedTrades}
-                  account={settings.account}
-                  riskPct={settings.riskPct}
-                  onSave={savePosition}
-                  onClose={closePosition}
-                />
-              </>
+            decision={decision && <DecisionCard d={decision} />}
+            trade={
+              <MyTrade
+                key={symbolNow}
+                symbol={symbolNow}
+                price={image ? null : (price ?? null)}
+                position={myPos}
+                setup={shown?.status === 'setup' ? shown.setup : null}
+                systemDir={systemDir}
+                closed={closedTrades}
+                account={settings.account}
+                riskPct={settings.riskPct}
+                onSave={savePosition}
+                onClose={closePosition}
+              />
             }
-            bottom={
-              !image && (
-                <>
-                  <Journal entries={journal} onClear={clearJournal} />
-                  <NewsCard symbol={symbolNow} />
-                </>
-              )
-            }
+            market={
+!image && <ContextCard symbol={symbolNow} />}
+            news={!image && <NewsCard symbol={symbolNow} />}
+            journal={!image && <Journal entries={journal} onClear={clearJournal} />}
             ctx={ctx}
             strategyId={strategyId}
             onStrategy={setStrategyId}

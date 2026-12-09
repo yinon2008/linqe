@@ -191,7 +191,7 @@ export function AlertsButton({
 
   return (
     <div ref={box} className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium" title="התראות על סטאפ, יעד, סטופ ומחיר">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn flex h-[32px] items-center gap-1.5 px-3 text-[12.5px] font-medium" title="התראות על סטאפ, יעד, סטופ ומחיר">
         <svg viewBox="0 0 24 24" className="h-[14px] w-[14px]" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={on ? { color: '#3d7fff' } : undefined}>
           <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9ZM10 20a2 2 0 0 0 4 0" />
         </svg>
